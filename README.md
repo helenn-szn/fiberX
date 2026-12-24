@@ -12,11 +12,16 @@ vol -p plugins -f memory.raw fiberx.FiberX                 # every fiber in proc
 vol -p plugins -f memory.raw fiberx.FiberX --suspicious    # only those leading to code with no file
 vol -p plugins -f memory.raw -o out fiberx.FiberX --suspicious --dump    # also save that code
 ```
-`--pid` limits the search. `--orphans` also searches processes with no active fiber (slower).
+Add `--code` to see the instructions. `--pid` limits the search. `--orphans` also searches processes with no active fiber (slower).
 
 **A flagged fiber is evidence to investigate, not proof of malware.** Never run a file saved with `--dump`.
 
+## Read more
+- [Guide](docs/GUIDE.md): install, options, reading the results
+- [How it works](docs/HOW_IT_WORKS.md)
+
 ## Files
+- `case_report.py`: follows a flagged fiber back to the command that started it.
 - `plugins/fiberx.py`: the plugin.
 - `fiber_demo.c`: harmless test program with nine modes, described at the top of the file.
 - `run_experiment.py`: runs Fiber-X and existing plugins, and compares every answer with Windows' own record.

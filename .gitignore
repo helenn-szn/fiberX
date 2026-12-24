@@ -1,0 +1,4 @@
+*.exe
+*.raw
+results/
+__pycache__/

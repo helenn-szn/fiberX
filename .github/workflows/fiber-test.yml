@@ -1,0 +1,75 @@
+name: fiber recovery test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Volatility and run our own tests
+        run: |
+          New-Item -ItemType Directory results | Out-Null
+          pip install volatility3==2.28.2
+          if ($LASTEXITCODE) { throw "install failed" }
+          foreach ($t in 'test_layout.py','test_pagetable.py','test_checker.py') {
+            python $t
+            if ($LASTEXITCODE) { throw "$t failed" }
+          }
+      - name: Build and start the four harmless test programs
+        run: |
+          gcc -O1 -Wall -Wextra -Werror -o fiber_demo.exe fiber_demo.c
+          if ($LASTEXITCODE) { throw "build failed" }
+          $procs = foreach ($m in 'dormant','running','never','benign') {
+            Start-Process .\fiber_demo.exe -ArgumentList $m,"results\truth_$m.json" -PassThru
+          }
+          Start-Sleep 10
+          foreach ($p in $procs) { if ($p.HasExited) { throw "a test program stopped, exit code $($p.ExitCode)" } }
+          foreach ($m in 'dormant','running','never','benign') {
+            if (-not (Test-Path "results\truth_$m.json")) { throw "$m wrote no ground truth" }
+          }
+          "PIDS=$($procs.Id -join ',')" >> $env:GITHUB_ENV
+      - name: Capture RAM (this machine is deleted after the run)
+        run: |
+          $u = 'https://github.com/Velocidex/WinPmem/releases/download/v4.1.dev1/go-winpmem_amd64_1.0-rc2_signed.exe'
+          Invoke-WebRequest $u -OutFile winpmem.exe
+          $h = (Get-FileHash winpmem.exe -Algorithm SHA256).Hash
+          if ($h -ne '86691BB4AF2C17DD9EC4834C04A99AD51E04F780A07D1B05BC382A5D1892E0C4') { throw "unexpected hash $h" }
+          $ram = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+          $d = Get-PSDrive -PSProvider FileSystem | Sort-Object Free -Descending | Select-Object -First 1
+          "RAM $ram bytes, free on $($d.Root) $($d.Free) bytes" | Tee-Object results\capture.txt
+          if ($d.Free -lt $ram + 3GB) { throw "not enough disk space for the image" }
+          $img = Join-Path $d.Root 'mem.raw'
+          .\winpmem.exe acquire $img 2>&1 | Tee-Object results\capture.txt -Append
+          if ($LASTEXITCODE) { throw "capture failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path $img)) { throw "no image was created" }
+          $size = (Get-Item $img).Length
+          "image $size bytes" | Tee-Object results\capture.txt -Append
+          if ($size -lt 0.95 * $ram) { throw "the image is too small" }
+          foreach ($id in $env:PIDS -split ',') { Get-Process -Id $id -ErrorAction Stop | Out-Null }
+          "IMG=$img" >> $env:GITHUB_ENV
+      - name: Compare the script with what Windows reported
+        run: |
+          python run_experiment.py $env:IMG results --build ([Environment]::OSVersion.Version.Build)
+          if ($LASTEXITCODE) { throw "the experiment did not pass, see verdict.txt" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.os }}
+          path: results/
+          if-no-files-found: error

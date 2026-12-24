@@ -1,0 +1,19 @@
+@echo off
+rem Runs once inside the clean virtual machine, after Windows is installed.
+set S=\\host.lan\Data
+:share
+if not exist %S%\ ( ping -n 3 127.0.0.1 >nul & goto share )
+powershell -NoProfile -Command "[Environment]::OSVersion.Version.Build" > %S%\build.txt
+start "" notepad.exe
+start "" powershell.exe -NoExit -Command Get-Date
+start "" msedge.exe --no-first-run https://www.wikipedia.org
+echo ready > %S%\ready.txt
+:go
+if not exist %S%\go.txt ( ping -n 3 127.0.0.1 >nul & goto go )
+taskkill /f /im msedge.exe >nul 2>&1
+md C:\fiberx
+copy /y C:\OEM\fiber_demo.exe C:\fiberx\ >nul
+for %%m in (dormant running never benign rwx nested orphan many jit) do start "" /b C:\fiberx\fiber_demo.exe %%m C:\fiberx\truth_%%m.json
+ping -n 15 127.0.0.1 >nul
+copy /y C:\fiberx\truth_*.json %S%\ >nul
+echo done > %S%\done.txt

@@ -1,0 +1,44 @@
+name: frozen virtual machine samples
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['vm/**', 'plugins/**', 'fiber_demo.c', '.github/workflows/vm-samples.yml']
+permissions:
+  contents: read
+jobs:
+  sample:
+    strategy:
+      fail-fast: false
+      matrix:
+        windows: [10e, 11e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo chmod 666 /dev/kvm
+          sudo apt-get update -q && sudo apt-get install -y -q gcc-mingw-w64-x86-64 zstd
+          pip install "volatility3 @ git+https://github.com/volatilityfoundation/volatility3@d65e75a24caed84751a27a2e18c6917b2ea7e09d"
+          df -h / /mnt; free -g; nproc
+      - name: Build the samples and check Fiber-X on them
+        run: |
+          sudo mkdir -p /mnt/vm && sudo chown "$USER" /mnt/vm
+          sudo -E env "PATH=$PATH" python vm/make_samples.py ${{ matrix.windows }} /mnt/vm
+      - name: Show the machine's own log
+        if: failure()
+        run: docker logs --tail 60 fiberx-vm; ls -la /mnt/vm/* | head -60; df -h /mnt
+      - name: Compress
+        run: |
+          cd /mnt/vm/samples && sudo zstd -10 -T0 --rm clean.elf demo.elf && ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-windows-${{ matrix.windows }}
+          path: /mnt/vm/samples/
+          compression-level: 0
+          retention-days: 30

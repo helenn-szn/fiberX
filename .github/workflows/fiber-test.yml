@@ -1,9 +1,7 @@
-name: fiber recovery test
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths-ignore: ["**.md"]
+# Copies the RAM of a machine that keeps running, so a copy is sometimes damaged and the test then fails.
+# The main test is vm-samples.yml, which freezes the machine first. Start this one by hand.
+name: live capture stress test
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

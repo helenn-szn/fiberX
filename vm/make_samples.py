@@ -66,15 +66,17 @@ def main():
     subprocess.run(["docker", "rm", "-f", "fiberx-vm"], check=True, capture_output=True)
 
     with open(os.path.join(shared, "build.txt")) as f: build = f.read().strip()
+    # update releases keep the core of an earlier one: Windows 10 build 19045 runs kernel 19041
+    with open(os.path.join(shared, "kernel.txt")) as f: kernel = f.read().strip()
     results = os.path.join(work, "results"); os.makedirs(results, exist_ok=True)
     for f in os.listdir(shared):
         if f.startswith("truth_"): shutil.copy(os.path.join(shared, f), results); shutil.copy(os.path.join(shared, f), out)
-    info = {"windows": args.version, "build": build, "sha256": {n: sha256(os.path.join(out, n)) for n in ("clean.elf", "demo.elf")}}
+    info = {"windows": args.version, "build": build, "kernel": kernel, "sha256": {n: sha256(os.path.join(out, n)) for n in ("clean.elf", "demo.elf")}}
     with open(os.path.join(out, "samples.json"), "w") as f: json.dump(info, f, indent=1)
     print(json.dumps(info), flush=True)
 
     print("== demo sample", flush=True)
-    failed = subprocess.run([sys.executable, "run_experiment.py", os.path.join(out, "demo.elf"), results, "--build", build], cwd=os.path.join(HERE, "..")).returncode
+    failed = subprocess.run([sys.executable, "run_experiment.py", os.path.join(out, "demo.elf"), results, "--build", kernel], cwd=os.path.join(HERE, "..")).returncode
     print("== clean sample", flush=True)
     p = subprocess.run(["vol", "-q", "-r", "json", "-p", "plugins", "-f", os.path.join(out, "clean.elf"), "fiberx.FiberX", "--orphans"],
                        cwd=os.path.join(HERE, ".."), capture_output=True, text=True)

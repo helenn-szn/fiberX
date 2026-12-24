@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['vm/**', 'plugins/**', 'fiber_demo.c', '.github/workflows/vm-samples.yml']
+    paths: ['vm/**', 'plugins/**', 'fiber_demo.c', '*.py', '.github/workflows/vm-samples.yml']
 permissions:
   contents: read
 jobs:
@@ -25,7 +25,7 @@ jobs:
           sudo chmod 666 /dev/kvm
           sudo apt-get update -q && sudo apt-get install -y -q gcc-mingw-w64-x86-64 zstd
           pip install "volatility3 @ git+https://github.com/volatilityfoundation/volatility3@d65e75a24caed84751a27a2e18c6917b2ea7e09d"
-          df -h / /mnt; free -g; nproc
+          for t in test_layout.py test_pagetable.py test_checker.py; do python $t; done
       - name: Build the samples and check Fiber-X on them
         run: |
           sudo mkdir -p /mnt/vm && sudo chown "$USER" /mnt/vm

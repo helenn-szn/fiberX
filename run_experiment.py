@@ -146,7 +146,7 @@ def main():
                 print(f"  {n}: {len(mine)} fibers, {sum(r['Suspicious'] for r in mine)} flagged, states {sorted({r['State'] for r in mine})}")
             bad += [f"FALSE ALARM {r['Process']} {num(r['PID'])}: {r['Evidence']} at {num(r['Code']):#x} ({r['Protection']})" for r in other if r["Suspicious"]]
             err = open(os.path.join(args.results, "fiberx_all.stderr.txt"), encoding="utf-8").read()
-            print("  warnings:", err.count("could not be fully read"))
+            print("  warnings:", err.count("could not be fully read"), "processes unreadable,", err.count("changed during capture"), "threads damaged")
         except (RuntimeError, KeyError) as e: bad.append(f"FIBER whole machine: {e}")
         print("Baseline: does an existing plugin already point at these processes?")
         for name, plugin in BASELINE:

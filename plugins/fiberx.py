@@ -25,7 +25,7 @@ O_BASE, O_LIMIT, O_DEALLOC, O_FLAGS, O_COOKIE = 0x10, 0x18, 0x20, 0x60, 0x520
 O_RSP, O_RIP, O_RCX = 0x30 + 0x98, 0x30 + 0xF8, 0x30 + 0x80
 CONTEXT_FLAGS = (struct.pack("<I", 0x10000B), struct.pack("<I", 0x10000F))
 # TEB (x64)
-TEB_STACK, TEB_FIBERDATA, TEB_SAMEFLAGS, HAS_FIBER = 0x08, 0x20, 0x17EE, 1 << 2
+TEB_STACK, TEB_FIBERDATA, TEB_SELF, TEB_SAMEFLAGS, HAS_FIBER = 0x08, 0x20, 0x30, 0x17EE, 1 << 2
 
 USER_MAX = 0x7FFFFFFFFFFF
 PAGE = 0x1000
@@ -279,10 +279,18 @@ class FiberX(interfaces.plugins.PluginInterface):
                 continue
             if not teb:
                 continue
-            flags, data = memory.read(teb + TEB_SAMEFLAGS, 2), memory.read(teb + TEB_STACK, 0x20)
-            if not flags or not data or not struct.unpack("<H", flags)[0] & HAS_FIBER:
+            flags, data = memory.read(teb + TEB_SAMEFLAGS, 2), memory.read(teb + TEB_STACK, 0x30)
+            if not flags or not data:
+                vollog.info(f"TEB of thread {tid} is not in RAM")
+                continue
+            if q(data, TEB_SELF - TEB_STACK) != teb:  # a healthy TEB holds its own address
+                vollog.warning(f"TEB of thread {tid} changed during capture, thread skipped")
+                continue
+            if not struct.unpack("<H", flags)[0] & HAS_FIBER:
                 continue
             addr = q(data, TEB_FIBERDATA - TEB_STACK)
+            if not addr:
+                continue
             raw = memory.read(addr, SIZE)
             try:  # live limits come from the TEB; the fiber object's copy is old
                 live = (int(t.Tcb.TrapFrame.dereference().Rsp), q(data, 0), q(data, 8))
@@ -361,9 +369,14 @@ class FiberX(interfaces.plugins.PluginInterface):
                         ACTIVE: "Running code with no file behind it",
                         SWITCHED_OUT: "Paused in code with no file behind it",
                         UNKNOWN: "Stack leads to code with no file behind it"}[state]
-                if memory.read(code & ~0xFFF, PAGE) is None:
+                page = memory.read(code & ~0xFFF, PAGE)
+                if page is None:
                     note += "; WARNING: this code page is not in RAM"
-                elif state != NEVER_RUN and not after_call(code, memory.read):
+                elif not any(page):
+                    note += "; WARNING: this code page is empty, it may have been lost during capture"
+                elif state == NEVER_RUN:
+                    note += "; the code itself cannot be checked"
+                elif not after_call(code, memory.read):
                     note += "; WARNING: no call instruction before this address, the page may have changed during capture"
             elif self.config.get("suspicious"):
                 continue

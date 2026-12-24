@@ -67,9 +67,20 @@ jobs:
           "RAM $ram bytes, free on $($d.Root) $($d.Free) bytes" | Tee-Object results\capture.txt
           if ($d.Free -lt $ram + 3GB) { throw "not enough disk space for the image" }
           $img = Join-Path $d.Root 'mem.raw'
+          gcc -O1 -Wall -Wextra -Werror -o limit_cache.exe limit_cache.c
+          if ($LASTEXITCODE) { throw "helper build failed" }
+          .\limit_cache.exe
+          if ($LASTEXITCODE) { throw "could not limit the file cache, code $LASTEXITCODE" }
+          function Show-Memory($when) {
+            $m = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory
+            $w = (Get-Process fiber_demo | Measure-Object WorkingSet64 -Sum).Sum
+            "$when capture: available $($m.AvailableMBytes) MB, cache $([int]($m.CacheBytes/1MB)) MB, modified $([int]($m.ModifiedPageListBytes/1MB)) MB, test programs in RAM $([int]($w/1KB)) KB" | Tee-Object results\capture.txt -Append
+          }
+          Show-Memory 'before'
           .\winpmem.exe acquire $img 2>&1 | Tee-Object results\capture.txt -Append
           if ($LASTEXITCODE) { throw "capture failed with exit code $LASTEXITCODE" }
           if (-not (Test-Path $img)) { throw "no image was created" }
+          Show-Memory 'after'
           $size = (Get-Item $img).Length
           "image $size bytes" | Tee-Object results\capture.txt -Append
           if ($size -lt 0.95 * $ram) { throw "the image is too small" }

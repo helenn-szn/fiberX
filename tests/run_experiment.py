@@ -54,7 +54,7 @@ def check_rows(truth, rows):
                 want = t["code"] if m == "never" else t["stub_return"]
                 if num(r["Code"]) != want: bad.append(f"{m}: code {num(r['Code']):#x}, expected {want:#x}")
                 if num(r["Region"]) != t["code"]: bad.append(f"{m}: region {num(r['Region']):#x}, expected {t['code']:#x}")
-                if r["Recovery"] != recovery: bad.append(f"{m}: recovery {r['Recovery']}, expected {recovery}")
+                if r["Recovery"] != recovery and (recovery, r["Recovery"]) != ("stack search", "stack walk"): bad.append(f"{m}: recovery {r['Recovery']}, expected {recovery}")
             elif not str(r["File"]).lower().endswith("fiber_demo.exe"):
                 bad.append(f"{m}: file is {r['File']}")
             if state == "ACTIVE" and num(r["TID"]) != t["tid"]: bad.append(f"{m}: wrong thread ID")

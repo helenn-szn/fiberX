@@ -1,7 +1,7 @@
 """Builds three memory samples from a clean Windows virtual machine: 'clean' (no test programs), 'clickfix'
 (a harmless command pasted into Win+R, as in a ClickFix attack) and 'demo' (the nine harmless test programs). The machine is frozen while its RAM is copied, so
 nothing can change halfway. Then checks Fiber-X on all of them. Linux with KVM and Docker."""
-import argparse, hashlib, json, os, shutil, socket, subprocess, sys, time
+import argparse, collections, hashlib, json, os, re, shutil, socket, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -64,6 +64,18 @@ def story(image, truth, results):
     print(v.stdout[-3000:] + v.stderr[-500:])
     return ok and v.returncode == 0 and "eb f8" in v.stdout.lower()
 
+def diagnose(out, flagged):
+    """Show how far the stack walks got, and the code behind anything flagged by mistake."""
+    p = subprocess.run(["vol", "-v", "-q", "-p", "plugins", "-f", os.path.join(out, "demo.elf"), "fiberx.FiberX", "--orphans"], cwd=ROOT, capture_output=True, text=True)
+    stops = collections.Counter(re.sub(r" at 0x\w+", "", x[x.index("Stack walk stopped"):]) for x in p.stderr.splitlines() if "Stack walk stopped" in x)
+    print(f"DIAG {len([x for x in p.stdout.splitlines() if x[:1].isdigit()])} fibers, walks that stopped early: {sum(stops.values())}")
+    for text, n in stops.most_common(25): print("DIAG", n, text)
+    for x in p.stdout.splitlines():
+        if "no function in the call chain" in x: print("DIAG LEFTOVER", x[:400])
+    for pid in {r["PID"] for r in flagged}:
+        p = subprocess.run(["vol", "-v", "-q", "-p", "plugins", "-f", os.path.join(out, "clean.elf"), "fiberx.FiberX", "--orphans", "--suspicious", "--code", "--pid", str(pid)], cwd=ROOT, capture_output=True, text=True)
+        print("DIAG CODE\n" + p.stdout[-5000:])
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("version", help="10e or 11e: Microsoft's evaluation editions"); a.add_argument("work")
@@ -124,6 +136,7 @@ def main():
     print(f"{len(rows)} fibers in {len({r['PID'] for r in rows})} processes ({', '.join(sorted({r['Process'] for r in rows}))}), {len(flagged)} flagged, "
           f"{p.stderr.count('thread skipped')} threads skipped")
     for r in flagged: print("FALSE ALARM", r)
+    diagnose(out, flagged)
     return 1 if failed or flagged or not story(os.path.join(out, "clickfix.elf"), os.path.join(shared, "clickfix_truth.json"), results) else 0
 
 if __name__ == "__main__":

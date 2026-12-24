@@ -2,7 +2,7 @@ name: frozen virtual machine samples
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, stack-walk]
     paths: ['tests/**', 'plugins/**', '*.py', '.github/workflows/vm-samples.yml']
 permissions:
   contents: read
@@ -12,6 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         windows: [10e, 11e]
+        copy: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 170
     steps:
@@ -24,8 +25,8 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           sudo chmod 666 /dev/kvm
           sudo apt-get update -q && sudo apt-get install -y -q gcc-mingw-w64-x86-64 zstd
-          pip install capstone "volatility3 @ git+https://github.com/volatilityfoundation/volatility3@d65e75a24caed84751a27a2e18c6917b2ea7e09d"
-          for t in test_layout.py test_pagetable.py test_checker.py test_case.py; do python tests/$t; done
+          pip install capstone unicorn "volatility3 @ git+https://github.com/volatilityfoundation/volatility3@d65e75a24caed84751a27a2e18c6917b2ea7e09d"
+          for t in test_layout.py test_pagetable.py test_checker.py test_case.py test_unwind.py; do python tests/$t; done
       - name: Build the samples and check Fiber-X on them
         run: |
           sudo mkdir -p /mnt/vm && sudo chown "$USER" /mnt/vm
@@ -38,7 +39,7 @@ jobs:
           cd /mnt/vm/samples && sudo zstd -10 -T0 --rm clean.elf clickfix.elf demo.elf && sudo chown -R "$USER" . && chmod -R u+rw . && ls -la
       - uses: actions/upload-artifact@v5
         with:
-          name: sample-windows-${{ matrix.windows }}
+          name: sample-windows-${{ matrix.windows }}-${{ matrix.copy }}
           path: /mnt/vm/samples/
           compression-level: 0
           if-no-files-found: error

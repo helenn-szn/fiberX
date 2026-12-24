@@ -22,7 +22,7 @@ vollog = logging.getLogger(__name__)
 # FIBER object (x64). The register CONTEXT starts at 0x30.
 SIZE = 0x530
 O_BASE, O_LIMIT, O_DEALLOC, O_FLAGS, O_COOKIE = 0x10, 0x18, 0x20, 0x60, 0x520
-O_RSP, O_RIP, O_RCX = 0x30 + 0x98, 0x30 + 0xF8, 0x30 + 0x80
+O_RAX, O_RCX, O_RSP, O_RIP = 0x30 + 0x78, 0x30 + 0x80, 0x30 + 0x98, 0x30 + 0xF8
 CONTEXT_FLAGS = (struct.pack("<I", 0x10000B), struct.pack("<I", 0x10000F))
 # TEB (x64)
 TEB_STACK, TEB_FIBERDATA, TEB_SELF, TEB_SAMEFLAGS, HAS_FIBER = 0x08, 0x20, 0x30, 0x17EE, 1 << 2
@@ -33,6 +33,7 @@ PAGE = 0x1000
 MAX_STACK_SCAN = 0x8000
 MAX_REGION = 0x40000000
 MAX_DUMP = 0x4000000
+LEFTOVER = "; {:#x} on the stack points to code with no file, but no function in the call chain returns there"
 
 ACTIVE, SWITCHED_OUT, NEVER_RUN, UNKNOWN = "ACTIVE", "SWITCHED_OUT", "NEVER_RUN", "UNKNOWN"
 
@@ -231,6 +232,103 @@ class ProcessMemory:
             yield start, b"".join(parts)
 
 
+def function_entry(memory: ProcessMemory, base: int, rva: int) -> Optional[Tuple[int, int, int]]:
+    """The unwind record of the function holding rva: (begin, end, unwind info), zeros if the
+    function has none, or None if the tables are not in RAM."""
+    head = memory.read(base, 0x40)
+    if not head or head[:2] != b"MZ":
+        return None
+    pe = memory.read(base + struct.unpack_from("<I", head, 0x3C)[0], 0xB0)
+    if not pe or pe[:4] != b"PE\0\0" or pe[0x18:0x1A] != b"\x0b\x02":
+        return None
+    table, size = struct.unpack_from("<II", pe, 0x18 + 0x70 + 3 * 8)
+    low, high = 0, size // 12
+    while low < high:
+        mid = (low + high) // 2
+        record = memory.read(base + table + mid * 12, 12)
+        if not record:
+            return None
+        begin, end, info = struct.unpack("<III", record)
+        if rva < begin:
+            high = mid
+        elif rva >= end:
+            low = mid + 1
+        else:
+            return begin, end, info
+    return 0, 0, 0
+
+
+def unwind(memory: ProcessMemory, rip: int, regs: List[Optional[int]], leaf: bool) -> Optional[int]:
+    """Undo one function using the unwind table stored in its own program file, the way Windows
+    does. Updates regs (numbered as in x64 code, 4 = RSP) and returns the caller's address."""
+    def load(addr):
+        data = memory.read(addr, 8)
+        return q(data, 0) if data else None
+
+    r = memory.region(rip)
+    entry = function_entry(memory, r.start, rip - r.start) if r and r.file else None
+    if entry is None or not entry[1] and not leaf:
+        return None  # only the last function called can do without a record
+    begin, _, info = entry
+    offset = rip - r.start - begin
+    while info:
+        head = memory.read(r.start + info, 4)
+        codes = memory.read(r.start + info + 4, head[2] * 2 + 16) if head else None
+        if not codes or head[0] & 7 not in (1, 2):
+            return None
+        count, i, frame = head[2], 0, head[3] & 15
+        fp = None
+        if frame:
+            if regs[frame] is None:
+                return None
+            fp = regs[frame] - (head[3] >> 4) * 16
+        while i < count:
+            at, op, arg = codes[i * 2], codes[i * 2 + 1] & 15, codes[i * 2 + 1] >> 4
+            small = struct.unpack_from("<H", codes, i * 2 + 2)[0]
+            large = struct.unpack_from("<I", codes, i * 2 + 2)[0]
+            size = {0: 1, 1: 3 if arg else 2, 2: 1, 3: 1, 4: 2, 5: 3, 6: 2, 7: 3, 8: 2, 9: 3}.get(op)
+            if size is None:
+                return None  # interrupt frames do not appear in a paused fiber
+            if at <= offset:
+                if op == 0:
+                    regs[arg] = load(regs[4])
+                    regs[4] += 8
+                elif op == 1:
+                    regs[4] += large if arg else small * 8
+                elif op == 2:
+                    regs[4] += arg * 8 + 8
+                elif op == 3:
+                    regs[4] = fp
+                elif op in (4, 5):
+                    regs[arg] = load((fp if frame else regs[4]) + (small * 8 if op == 4 else large))
+                if regs[4] is None:
+                    return None
+            i += size
+        if not head[0] >> 3 & 4:
+            break
+        info, offset = struct.unpack_from("<I", codes, ((count + 1) & ~1) * 2 + 8)[0], 1 << 32
+    caller = load(regs[4])
+    regs[4] += 8
+    return caller
+
+
+def walk_stack(memory: ProcessMemory, rip: int, regs: List[Optional[int]], base: int, live: bool = False) -> Tuple[Optional[int], bool]:
+    """(first caller that is executable with no file, True if the walk is conclusive)."""
+    for depth in range(256):
+        if memory.unbacked_code(rip):
+            return rip, True
+        before = regs[4]
+        caller = unwind(memory, rip, regs, live and depth == 0)
+        if caller == 0:
+            return None, True  # the bottom of the stack
+        if caller is None or not before < regs[4] <= base:
+            r = memory.region(rip)
+            vollog.info(f"Stack walk stopped after {depth} functions at {rip:#x} ({r.file if r else 'no region'})")
+            return None, False
+        rip = caller
+    return None, False
+
+
 def find_unbacked_frame(memory: ProcessMemory, start: int, base: int) -> Optional[int]:
     """First return address on the stack that leads to executable memory with no file."""
     for page in range(start & ~0xFFF, min(base, start + MAX_STACK_SCAN), PAGE):
@@ -251,7 +349,7 @@ class FiberX(interfaces.plugins.PluginInterface):
     """Recovers Windows fibers and flags those that lead to code with no file behind it."""
 
     _required_framework_version = (2, 4, 0)
-    _version = (1, 1, 0)
+    _version = (1, 2, 0)
 
     @classmethod
     def get_requirements(cls):
@@ -288,7 +386,7 @@ class FiberX(interfaces.plugins.PluginInterface):
                 vollog.warning(f"Process at {proc.vol.offset:#x} could not be fully read: {e}")
 
     def _active_fibers(self, kernel, proc, memory):
-        """Threads that are fibers: {fiber address: (tid, raw or None, (rsp, base, limit))}."""
+        """Threads that are fibers: {fiber address: (tid, raw or None, (rip, registers, base, limit))}."""
         found = {}
         for t in threads.Threads.list_threads(self.context, kernel, proc):
             try:
@@ -312,9 +410,12 @@ class FiberX(interfaces.plugins.PluginInterface):
                 continue
             raw = memory.read(addr, SIZE)
             try:  # live limits come from the TEB; the fiber object's copy is old
-                live = (int(t.Tcb.TrapFrame.dereference().Rsp), q(data, 0), q(data, 8))
+                trap = t.Tcb.TrapFrame.dereference()
+                regs = [None] * 16
+                regs[3:8] = [int(getattr(trap, n)) for n in ("Rbx", "Rsp", "Rbp", "Rsi", "Rdi")]
+                live = (int(trap.Rip), regs, q(data, 0), q(data, 8))
             except (exceptions.InvalidAddressException, AttributeError):
-                live = (0, 0, 0)
+                live = (0, [None] * 4 + [0], 0, 0)
             found[addr] = (tid, raw if raw and plausible(raw, active=True) else None, live)
         return found
 
@@ -353,13 +454,18 @@ class FiberX(interfaces.plugins.PluginInterface):
         dormant, confirmed = self._dormant_fibers(memory, secrets)
 
         for addr in sorted(set(active) | set(dormant)):
-            tid, note, recovery, frame = 0, "", "-", None
+            tid, note, recovery, frame, walked = 0, "", "-", None, False
             if addr in active:
-                tid, raw, (rsp, base, limit) = active[addr]
+                tid, raw, (rip, regs, base, limit) = active[addr]
+                rsp = regs[4]
                 state, code = ACTIVE, None
                 if limit <= rsp < base:
-                    frame = find_unbacked_frame(memory, rsp, base)
+                    frame, walked = walk_stack(memory, rip, regs, base, live=True)
+                    old = None if frame else find_unbacked_frame(memory, rsp, base)
+                    frame = frame if walked else old
                     note = "No code without a file found on the live stack"
+                    if walked and old:
+                        note += LEFTOVER.format(old)
                 else:
                     note = "Live stack could not be read"
                 if raw is None:
@@ -383,10 +489,18 @@ class FiberX(interfaces.plugins.PluginInterface):
                 else:
                     note = "Never run; its code belongs to a file"
                 if frame is None and state != NEVER_RUN and above:
-                    frame = find_unbacked_frame(memory, above, base)
+                    if code:
+                        regs = [q(raw, O_RAX + 8 * n) for n in range(16)]
+                        regs[4] = above
+                        frame, walked = walk_stack(memory, code, regs, base)
+                    old = None if frame else find_unbacked_frame(memory, above, base)
+                    if not walked:
+                        frame = old
+                    elif old:
+                        note += LEFTOVER.format(old)
             if frame is not None:
                 code = frame
-                recovery = "saved state" if recovery == "saved state" else "stack search"
+                recovery = "saved state" if recovery == "saved state" else "stack walk" if walked else "stack search"
                 note = {NEVER_RUN: "Created but never run; its start address has no file behind it",
                         ACTIVE: "Running code with no file behind it",
                         SWITCHED_OUT: "Paused in code with no file behind it",

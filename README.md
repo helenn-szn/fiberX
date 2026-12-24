@@ -28,7 +28,9 @@ Never add passwords or keys to this repository. RAM images are not uploaded.
 ## Limits
 - x64 processes only. Tested on Windows Server 2022 and 2025.
 - Windows Server 2025 images need Volatility 2.29.0 or newer.
-- Data that was paged out cannot be read.
+- Data that was paged out cannot be read. Copying the RAM of a running machine can also damage the copy: in our
+  tests a few images were incomplete, and Fiber-X (like `malfind`) missed fibers in them. It warns where it can.
+  Prefer a virtual machine snapshot, which freezes the memory first.
 - Code hidden inside memory that does belong to a file is not flagged.
 - Programs that generate code while running, such as browsers, can legitimately have code with no file.
 

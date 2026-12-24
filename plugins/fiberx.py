@@ -341,7 +341,7 @@ class FiberX(interfaces.plugins.PluginInterface):
                 state, code = ACTIVE, None
                 if limit <= rsp < base:
                     frame = find_unbacked_frame(memory, rsp, base)
-                    note = "Running code belongs to files"
+                    note = "No code without a file found on the live stack"
                 else:
                     note = "Live stack could not be read"
                 if raw is None:
@@ -356,6 +356,10 @@ class FiberX(interfaces.plugins.PluginInterface):
                     note = "Code address is not in RAM"
                 elif memory.unbacked_code(code):
                     frame, recovery = code, "saved state"
+                elif not memory.region(code):
+                    note = "WARNING: no memory region found for this code, the image may be damaged"
+                elif not memory.region(code).file:
+                    note = "WARNING: code has no file behind it, but its page is not in RAM or not executable"
                 elif state == SWITCHED_OUT:
                     note = "Code belongs to files"
                 else:

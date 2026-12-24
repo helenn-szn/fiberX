@@ -1,0 +1,5 @@
+Rows each existing plugin returned for our nine test programs
+  malfind: dormant=0, running=0, never=0, rwx=1, nested=0, orphan=0, benign=0, many=0, jit=0 rows
+  suspicious_threads: dormant=0, running=0, never=0, rwx=0, nested=0, orphan=0, benign=0, many=0, jit=0 rows
+  threads: dormant=2, running=2, never=2, rwx=2, nested=2, orphan=2, benign=2, many=2, jit=2 rows
+  vadinfo: dormant=30, running=28, never=28, rwx=28, nested=28, orphan=28, benign=27, many=47, jit=28 rows

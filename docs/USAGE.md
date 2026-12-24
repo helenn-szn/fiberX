@@ -1,4 +1,4 @@
-# Fiber-X guide
+# Fiber-X usage guide
 
 ## What it answers
 "Is any program in this memory image running code through a Windows fiber that belongs to no file?"
@@ -47,7 +47,7 @@ Win+R), `pslist`, `cmdline` and Fiber-X. The link is **STRONG** (same text, same
 **MEDIUM** (same text) or **WEAK** (same moment only). It cannot tell who typed or pasted a command.
 
 ## Check it yourself
-Use the sample images and compare with the `truth_*.json` files, which Windows itself produced:
+The [validation guide](../sample/VALIDATION.md) has the sample images and the answers to expect:
 ```
 zstd -d demo.elf.zst
 vol -p plugins -f demo.elf fiberx.FiberX --suspicious --orphans

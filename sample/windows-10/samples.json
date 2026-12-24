@@ -1,0 +1,10 @@
+{
+ "windows": "10e",
+ "build": "19045",
+ "kernel": "19041",
+ "sha256": {
+  "clean.elf": "25462bf6cfa40b313e81a4e911feda24223f38d1f3ac6ec1e8b17529acb0d1b0",
+  "clickfix.elf": "3f85921e27c4197a09be600327f956f1681be685a41493efdf388613c747f29e",
+  "demo.elf": "88ed67384773e55723e1d020d704140d40607ed01b2b5cd6ade90ba43c0add0b"
+ }
+}

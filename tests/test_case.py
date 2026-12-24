@@ -1,4 +1,6 @@
 """Tests for the case report: it must link the right command and refuse weak or impossible links."""
+import sys
+sys.path.insert(0, ".")
 import case_report as c
 T = "2026-12-24T19:00:%02d+00:00"
 CMD = r'powershell -Command "C:\x\verify.exe a b" # not a robot'

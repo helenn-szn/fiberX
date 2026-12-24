@@ -4,6 +4,7 @@ nothing can change halfway. Then checks Fiber-X on all of them. Linux with KVM a
 import argparse, hashlib, json, os, shutil, socket, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
 
 def monitor(path, *commands, timeout=900):
     """Send commands to the QEMU monitor and wait for each one to finish."""
@@ -41,7 +42,7 @@ def sha256(path):
 def story(image, truth, results):
     """The report must find the pasted command, follow it to our program and reach the hidden code."""
     print("== ClickFix sample", flush=True)
-    top = os.path.join(HERE, ".."); report = os.path.join(results, "clickfix.json")
+    top = ROOT; report = os.path.join(results, "clickfix.json")
     p = subprocess.run([sys.executable, "case_report.py", image, "--json", report], cwd=top, capture_output=True, text=True)
     print(p.stdout + p.stderr[-1500:], flush=True)
     if p.returncode: return False
@@ -108,10 +109,10 @@ def main():
     print(json.dumps(info), flush=True)
 
     print("== demo sample", flush=True)
-    failed = subprocess.run([sys.executable, "run_experiment.py", os.path.join(out, "demo.elf"), results, "--build", kernel], cwd=os.path.join(HERE, "..")).returncode
+    failed = subprocess.run([sys.executable, os.path.join("tests", "run_experiment.py"), os.path.join(out, "demo.elf"), results, "--build", kernel], cwd=ROOT).returncode
     print("== clean sample", flush=True)
     p = subprocess.run(["vol", "-q", "-r", "json", "-p", "plugins", "-f", os.path.join(out, "clean.elf"), "fiberx.FiberX", "--orphans"],
-                       cwd=os.path.join(HERE, ".."), capture_output=True, text=True)
+                       cwd=ROOT, capture_output=True, text=True)
     if p.returncode: print(p.stderr[-1500:]); return 1
     rows = json.loads(p.stdout); flagged = [r for r in rows if r["Suspicious"]]
     print(f"{len(rows)} fibers in {len({r['PID'] for r in rows})} processes ({', '.join(sorted({r['Process'] for r in rows}))}), {len(flagged)} flagged, "

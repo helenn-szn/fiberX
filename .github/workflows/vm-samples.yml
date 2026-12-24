@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['vm/**', 'plugins/**', 'fiber_demo.c', '*.py', '.github/workflows/vm-samples.yml']
+    paths: ['tests/**', 'plugins/**', '*.py', '.github/workflows/vm-samples.yml']
 permissions:
   contents: read
 jobs:
@@ -25,11 +25,11 @@ jobs:
           sudo chmod 666 /dev/kvm
           sudo apt-get update -q && sudo apt-get install -y -q gcc-mingw-w64-x86-64 zstd
           pip install capstone "volatility3 @ git+https://github.com/volatilityfoundation/volatility3@d65e75a24caed84751a27a2e18c6917b2ea7e09d"
-          for t in test_layout.py test_pagetable.py test_checker.py test_case.py; do python $t; done
+          for t in test_layout.py test_pagetable.py test_checker.py test_case.py; do python tests/$t; done
       - name: Build the samples and check Fiber-X on them
         run: |
           sudo mkdir -p /mnt/vm && sudo chown "$USER" /mnt/vm
-          sudo -E env "PATH=$PATH" python vm/make_samples.py ${{ matrix.windows }} /mnt/vm
+          sudo -E env "PATH=$PATH" python tests/vm/make_samples.py ${{ matrix.windows }} /mnt/vm
       - name: Show the machine's own log
         if: failure()
         run: docker logs --tail 60 fiberx-vm; ls -la /mnt/vm/* | head -60; df -h /mnt

@@ -28,7 +28,7 @@ jobs:
           pip install "volatility3 @ git+https://github.com/volatilityfoundation/volatility3@d65e75a24caed84751a27a2e18c6917b2ea7e09d"
           if ($LASTEXITCODE) { throw "install failed" }
           foreach ($t in 'test_layout.py','test_pagetable.py','test_checker.py') {
-            python $t
+            python "tests/$t"
             if ($LASTEXITCODE) { throw "$t failed" }
           }
       - name: Open real programs, to look for false alarms
@@ -44,7 +44,7 @@ jobs:
           Get-Process msedge,chrome,notepad,powershell -ErrorAction SilentlyContinue | Group-Object Name -NoElement | Out-String
       - name: Build and start the nine harmless test programs
         run: |
-          gcc -O1 -Wall -Wextra -Werror -o fiber_demo.exe fiber_demo.c
+          gcc -O1 -Wall -Wextra -Werror -o fiber_demo.exe tests/fiber_demo.c
           if ($LASTEXITCODE) { throw "build failed" }
           $modes = 'dormant','running','never','benign','rwx','nested','orphan','many','jit'
           $procs = foreach ($m in $modes) {
@@ -65,7 +65,7 @@ jobs:
           "RAM $ram bytes, free on $($d.Root) $($d.Free) bytes" | Tee-Object results\capture.txt
           if ($d.Free -lt $ram + 3GB) { throw "not enough disk space for the image" }
           $img = Join-Path $d.Root 'mem.raw'
-          gcc -O1 -Wall -Wextra -Werror -o limit_cache.exe limit_cache.c
+          gcc -O1 -Wall -Wextra -Werror -o limit_cache.exe tests/limit_cache.c
           if ($LASTEXITCODE) { throw "helper build failed" }
           .\limit_cache.exe
           if ($LASTEXITCODE) { throw "could not limit the file cache, code $LASTEXITCODE" }
@@ -86,7 +86,7 @@ jobs:
           "IMG=$img" >> $env:GITHUB_ENV
       - name: Compare the script with what Windows reported
         run: |
-          python run_experiment.py $env:IMG results --build ([Environment]::OSVersion.Version.Build)
+          python tests/run_experiment.py $env:IMG results --build ([Environment]::OSVersion.Version.Build)
           if ($LASTEXITCODE) { throw "the experiment did not pass, see verdict.txt" }
       - uses: actions/upload-artifact@v5
         if: always()

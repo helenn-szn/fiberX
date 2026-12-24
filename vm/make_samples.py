@@ -80,7 +80,7 @@ def main():
     wait_for(os.path.join(shared, "ready.txt"), 75, "Windows to install"); time.sleep(120)
     freeze_and_copy("clean")
     open(os.path.join(shared, "story.txt"), "w").close()
-    wait_for(os.path.join(shared, "pasteready.txt"), 5, "the clipboard"); time.sleep(5)
+    wait_for(os.path.join(shared, "pasteready.txt"), 15, "the clipboard"); time.sleep(5)
     for attempt in range(1, 4):
         print(f"pressing Win+R, Ctrl+V, Enter (attempt {attempt})", flush=True)
         for key, pause in (("esc", 1), ("meta_l-r", 4), ("ctrl-v", 2), ("ret", 0)): monitor(sock, f"sendkey {key}"); time.sleep(pause)

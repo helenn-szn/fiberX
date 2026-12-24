@@ -427,6 +427,7 @@ class FiberX(interfaces.plugins.PluginInterface):
         data = memory.read(code, min(64, PAGE - (code & 0xFFF)))
         if data is None:
             return renderers.UnreadableValue(), renderers.UnreadableValue()
+        data = data[:max(16, len(data.rstrip(b"\0")))]  # leave out a long empty tail
         return format_hints.HexBytes(data), renderers.Disassembly(data, code, "intel64")
 
     def _dump(self, memory, region, pid, fiber) -> Tuple[str, int]:

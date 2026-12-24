@@ -15,7 +15,7 @@ if not exist %S%\story.txt ( ping -n 3 127.0.0.1 >nul & goto story )
 taskkill /f /im msedge.exe >nul 2>&1
 md C:\fiberx
 copy /y C:\OEM\fiber_demo.exe C:\fiberx\verify.exe >nul
-powershell -NoProfile -Command "Set-Clipboard -Value (Get-Content -Raw C:\OEM\command.txt).Trim()"
+clip.exe < C:\OEM\command.txt
 echo ready > %S%\pasteready.txt
 :pasted
 if not exist C:\fiberx\truth_clickfix.json ( ping -n 3 127.0.0.1 >nul & goto pasted )

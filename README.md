@@ -21,13 +21,16 @@ vol -p plugins -f memory.raw -o out fiberx.FiberX --suspicious --dump    # also 
 - `fiber_demo.c`: harmless test program with nine modes, described at the top of the file.
 - `run_experiment.py`: runs Fiber-X and existing plugins, and compares every answer with Windows' own record.
 - `test_*.py`: tests that need no Windows machine.
-- `.github/workflows/fiber-test.yml`: runs everything on temporary Windows machines. Results are in the Actions tab.
+- `vm/` and `.github/workflows/vm-samples.yml`: the main test. Installs a clean Windows 10 and Windows 11 virtual
+  machine, freezes it, copies its RAM with and without the test programs, and checks Fiber-X on both copies.
+- `.github/workflows/fiber-test.yml`: stress test on Windows Server machines that keep running while their RAM is
+  copied, so some copies are damaged. Started by hand.
 
 Never add passwords or keys to this repository. RAM images are not uploaded.
 
 ## Limits
-- x64 processes only. Tested on Windows Server 2022 and 2025.
-- Windows Server 2025 images need Volatility 2.29.0 or newer.
+- x64 processes only. Tested on Windows 10 22H2, Windows 11, and Windows Server 2022 and 2025.
+- Some newer images (we saw it with Windows Server 2025) need Volatility 2.29.0 or newer.
 - Data that was paged out cannot be read. Copying the RAM of a running machine can also damage the copy: in our
   tests a few images were incomplete, and Fiber-X (like `malfind`) missed fibers in them. It warns where it can.
   Prefer a virtual machine snapshot, which freezes the memory first.

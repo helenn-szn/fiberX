@@ -21,7 +21,7 @@ static volatile LONG ready;
 static void hex(FILE *f, const unsigned char *p, size_t n){ while(n--) fprintf(f,"%02x",*p++); }
 
 static DWORD WINAPI monitor(LPVOID x){
-    static unsigned char m[0x530], t[0x530], tail[32];
+    static unsigned char m[0x530], t[0x530], tail[64], stk[128];
     static CONTEXT c; ULONG_PTR p, top, live=0, rip; unsigned short flags; void *cur; char tmp[MAX_PATH]; FILE *f;
     (void)x;
     while(!ready) Sleep(50);
@@ -36,7 +36,7 @@ static DWORD WINAPI monitor(LPVOID x){
         if(*(ULONG_PTR*)p==(ULONG_PTR)code+STUB_RETURN){ live=*(ULONG_PTR*)p; break; }
     ResumeThread(mainThread);
     rip=*(ULONG_PTR*)(t+0x30+0xF8);
-    if(rip) memcpy(tail,(void*)rip,sizeof tail);
+    if(rip){ memcpy(tail,(void*)rip,sizeof tail); memcpy(stk,*(void**)(t+0x30+0x98),sizeof stk); }
     snprintf(tmp,sizeof tmp,"%s.tmp",out);
     if(!(f=fopen(tmp,"w"))) ExitProcess(12);
     fprintf(f,"{\"mode\":\"%s\",\"pid\":%lu,\"tid\":%lu,\"same_teb_flags\":%u,\"current_fiber\":%llu,"
@@ -47,6 +47,7 @@ static DWORD WINAPI monitor(LPVOID x){
       (unsigned long long)(ULONG_PTR)code,(unsigned long long)(ULONG_PTR)code+STUB_RETURN,
       (unsigned long long)live,(unsigned long long)c.Rsp,(unsigned long long)rip,(unsigned long long)(ULONG_PTR)SwitchToFiber);
     fprintf(f,"\"rip_bytes\":\""); hex(f,tail,sizeof tail);
+    fprintf(f,"\",\"saved_stack\":\""); hex(f,stk,sizeof stk);
     fprintf(f,"\",\"main_raw\":\""); hex(f,m,sizeof m);
     fprintf(f,"\",\"test_raw\":\""); hex(f,t,sizeof t); fprintf(f,"\"}\n");
     if(fclose(f) || !MoveFileExA(tmp,out,MOVEFILE_REPLACE_EXISTING)) ExitProcess(13);

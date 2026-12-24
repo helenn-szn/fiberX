@@ -77,6 +77,27 @@ def vol(args, name, plugin, *extra):
     except ValueError:
         raise RuntimeError(f"{plugin} did not return valid JSON")
 
+def show(args, truth):
+    """Put the evidence in the log, so a red run can be explained without other files."""
+    for m, t in truth.items():
+        raw = bytes.fromhex(t["test_raw"])
+        print(f"TRUTH {m}: " + " ".join(f"{k}={v:#x}" for k, v in t.items() if isinstance(v, int)))
+        print(f"  rip bytes {t['rip_bytes']} saved rsp {int.from_bytes(raw[0xC8:0xD0], 'little'):#x}"
+              f" context flags {int.from_bytes(raw[0x60:0x64], 'little'):#x} stack {t.get('saved_stack', '')}")
+    path = os.path.join(args.results, "fiberscan.json")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f: text = f.read()
+        try:
+            for r in flatten(json.loads(text)):
+                print("ROW", " ".join(f"{k}={num(r[k]):#x}" for k in ("PID", "TID", "Fiber", "RSP", "Code")), r["State"], r["File"], "|", r["Evidence"])
+        except ValueError: pass
+
+def explain_unreadable(args):
+    p = subprocess.run([args.vol, "-vvvv", "-f", args.image, "windows.info"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    with open(os.path.join(args.results, "info_debug.txt"), "w", encoding="utf-8") as f: f.write(p.stderr)
+    keep = [x for x in p.stderr.splitlines() if any(w in x.lower() for w in ("dtb", "pdb", "kernel", "symbol", "stack", "error", "exception", "download"))]
+    print("DEBUG why the image was not readable:"); print("\n".join(x[:260] for x in keep[:40] + ["..."] + keep[-40:]))
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("image"); a.add_argument("results"); a.add_argument("--build", type=int, required=True)
@@ -95,7 +116,8 @@ def main():
             if build != str(args.build): bad.append(f"IMAGE build {build!r}, this machine is {args.build}")
             seen = {num(r["PID"]) for r in vol(args, "pslist", "windows.pslist", *pids)}
             bad += [f"IMAGE {m} process is missing" for m in MODES if truth[m]["pid"] not in seen]
-        except (RuntimeError, KeyError) as e: bad.append(f"IMAGE {e}")
+        except (RuntimeError, KeyError) as e:
+            bad.append(f"IMAGE {e}"); explain_unreadable(args)
         try: bad += ["FIBER " + b for b in check_rows(truth, vol(args, "fiberscan", "fiberscan_poc.FiberScanPoC", *pids))]
         except (RuntimeError, KeyError) as e: bad.append(f"FIBER {e}")
         print("Baseline: does an existing plugin already point at these processes?")
@@ -107,6 +129,7 @@ def main():
                 print(f"  {name}: " + ", ".join(f"{m}={sum(num(r['PID']) == truth[m]['pid'] for r in rows)}" for m in MODES) + " rows")
                 if name in ("threads", "vadinfo") and not rows: bad.append(f"BASELINE {name} returned nothing")
             except (RuntimeError, KeyError) as e: bad.append(f"BASELINE {e}")
+    show(args, truth)
     verdict = "PASS: every fiber matched Windows' own record" if not bad else "FAIL:\n" + "\n".join("  - " + b for b in bad)
     print(verdict)
     with open(os.path.join(args.results, "verdict.txt"), "w", encoding="utf-8") as f: f.write(verdict + "\n")

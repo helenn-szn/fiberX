@@ -1,6 +1,6 @@
-"""Builds two memory samples from a clean Windows virtual machine: 'clean' (no test programs) and
-'demo' (the nine harmless test programs). The machine is frozen while its RAM is copied, so
-nothing can change halfway. Then checks Fiber-X on both. Linux with KVM and Docker."""
+"""Builds three memory samples from a clean Windows virtual machine: 'clean' (no test programs), 'clickfix'
+(a harmless command pasted into Win+R, as in a ClickFix attack) and 'demo' (the nine harmless test programs). The machine is frozen while its RAM is copied, so
+nothing can change halfway. Then checks Fiber-X on all of them. Linux with KVM and Docker."""
 import argparse, hashlib, json, os, shutil, socket, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -38,6 +38,25 @@ def sha256(path):
         for b in iter(lambda: f.read(1 << 22), b""): h.update(b)
     return h.hexdigest()
 
+def story(image, truth, results):
+    """The report must find the pasted command, follow it to our program and reach the hidden code."""
+    print("== ClickFix sample", flush=True)
+    top = os.path.join(HERE, ".."); report = os.path.join(results, "clickfix.json")
+    p = subprocess.run([sys.executable, "case_report.py", image, "--json", report], cwd=top, capture_output=True, text=True)
+    print(p.stdout + p.stderr[-1500:], flush=True)
+    if p.returncode: return False
+    with open(os.path.join(results, "clickfix_report.txt"), "w") as f: f.write(p.stdout)
+    with open(truth) as f: t = json.load(f)
+    with open(report) as f: cases = json.load(f)
+    with open(os.path.join(HERE, "oem", "command.txt")) as f: command = f.read().strip()
+    ok = len(cases) == 1 and cases[0]["chain"][-1]["pid"] == t["pid"] and [x["name"].lower() for x in cases[0]["chain"][-3:]] == ["explorer.exe", "powershell.exe", "verify.exe"] \
+        and cases[0]["paste"] and cases[0]["paste"][0][0] == "STRONG" and cases[0]["paste"][1][0] == command \
+        and [(int(f["Fiber"]), int(f["Code"])) for f in cases[0]["fibers"]] == [(t["test_fiber"], t["stub_return"])]
+    print("STORY", "PASS: command, programs and hidden code all match" if ok else "FAIL")
+    v = subprocess.run(["vol", "-q", "-p", "plugins", "-f", image, "fiberx.FiberX", "--suspicious", "--code", "--pid", str(t["pid"])], cwd=top, capture_output=True, text=True)
+    print(v.stdout[-3000:] + v.stderr[-500:])
+    return ok and v.returncode == 0 and "eb f8" in v.stdout.lower()
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("version", help="10e or 11e: Microsoft's evaluation editions"); a.add_argument("work")
@@ -60,6 +79,19 @@ def main():
         os.replace(os.path.join(storage, name + ".elf"), os.path.join(out, name + ".elf"))
     wait_for(os.path.join(shared, "ready.txt"), 75, "Windows to install"); time.sleep(120)
     freeze_and_copy("clean")
+    open(os.path.join(shared, "story.txt"), "w").close()
+    wait_for(os.path.join(shared, "pasteready.txt"), 5, "the clipboard"); time.sleep(5)
+    for attempt in range(1, 4):
+        print(f"pressing Win+R, Ctrl+V, Enter (attempt {attempt})", flush=True)
+        for key, pause in (("esc", 1), ("meta_l-r", 4), ("ctrl-v", 2), ("ret", 0)): monitor(sock, f"sendkey {key}"); time.sleep(pause)
+        for _ in range(12):
+            if os.path.exists(os.path.join(shared, "clickfix_truth.json")): break
+            time.sleep(5)
+        else: continue
+        break
+    else: raise RuntimeError("the pasted command did not run")
+    time.sleep(10)
+    freeze_and_copy("clickfix")
     open(os.path.join(shared, "go.txt"), "w").close()
     wait_for(os.path.join(shared, "done.txt"), 10, "the test programs"); time.sleep(20)
     freeze_and_copy("demo")
@@ -71,7 +103,7 @@ def main():
     results = os.path.join(work, "results"); os.makedirs(results, exist_ok=True)
     for f in os.listdir(shared):
         if f.startswith("truth_"): shutil.copy(os.path.join(shared, f), results); shutil.copy(os.path.join(shared, f), out)
-    info = {"windows": args.version, "build": build, "kernel": kernel, "sha256": {n: sha256(os.path.join(out, n)) for n in ("clean.elf", "demo.elf")}}
+    info = {"windows": args.version, "build": build, "kernel": kernel, "sha256": {n: sha256(os.path.join(out, n)) for n in ("clean.elf", "clickfix.elf", "demo.elf")}}
     with open(os.path.join(out, "samples.json"), "w") as f: json.dump(info, f, indent=1)
     print(json.dumps(info), flush=True)
 
@@ -85,7 +117,7 @@ def main():
     print(f"{len(rows)} fibers in {len({r['PID'] for r in rows})} processes ({', '.join(sorted({r['Process'] for r in rows}))}), {len(flagged)} flagged, "
           f"{p.stderr.count('thread skipped')} threads skipped")
     for r in flagged: print("FALSE ALARM", r)
-    return 1 if failed or flagged else 0
+    return 1 if failed or flagged or not story(os.path.join(out, "clickfix.elf"), os.path.join(shared, "clickfix_truth.json"), results) else 0
 
 if __name__ == "__main__":
     sys.exit(main())

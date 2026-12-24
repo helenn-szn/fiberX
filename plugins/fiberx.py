@@ -251,7 +251,7 @@ class FiberX(interfaces.plugins.PluginInterface):
     """Recovers Windows fibers and flags those that lead to code with no file behind it."""
 
     _required_framework_version = (2, 4, 0)
-    _version = (1, 0, 0)
+    _version = (1, 1, 0)
 
     @classmethod
     def get_requirements(cls):
@@ -267,6 +267,8 @@ class FiberX(interfaces.plugins.PluginInterface):
                                             description="Show only fibers that lead to code with no file behind it"),
             requirements.BooleanRequirement(name="orphans", default=False, optional=True,
                                             description="Also search processes with no active fiber (slower)"),
+            requirements.BooleanRequirement(name="code", default=False, optional=True,
+                                            description="Show the first bytes and instructions of each flagged fiber's code"),
             requirements.BooleanRequirement(name="dump", default=False, optional=True,
                                             description="Save the memory region holding each flagged fiber's code"),
         ]
@@ -410,10 +412,22 @@ class FiberX(interfaces.plugins.PluginInterface):
                 dumped, missing = self._dump(memory, region, pid, addr)
                 if missing:
                     note += f"; {missing} pages of the saved region were not in RAM and are filled with zeros"
+            shown = ()
+            if self.config.get("code"):
+                shown = self._show(memory, code) if frame is not None else (
+                    renderers.NotApplicableValue(), renderers.NotApplicableValue())
             yield 0, (pid, name, tid, format_hints.Hex(addr), state, format_hints.Hex(rsp),
                       format_hints.Hex(code or 0), format_hints.Hex(region.start if region else 0),
                       protection, region.file if region and region.file else "-",
-                      frame is not None, recovery, note, dumped)
+                      frame is not None, recovery, note, dumped, *shown)
+
+    @staticmethod
+    def _show(memory, code):
+        """The bytes and instructions at the address where the fiber continues."""
+        data = memory.read(code, min(64, PAGE - (code & 0xFFF)))
+        if data is None:
+            return renderers.UnreadableValue(), renderers.UnreadableValue()
+        return format_hints.HexBytes(data), renderers.Disassembly(data, code, "intel64")
 
     def _dump(self, memory, region, pid, fiber) -> Tuple[str, int]:
         """Save the region. Returns the file name and how many pages were missing."""
@@ -431,8 +445,9 @@ class FiberX(interfaces.plugins.PluginInterface):
             return "Error, see log", 0
 
     def run(self):
+        extra = [("Hexdump", format_hints.HexBytes), ("Disasm", renderers.Disassembly)] if self.config.get("code") else []
         return renderers.TreeGrid(
             [("PID", int), ("Process", str), ("TID", int), ("Fiber", format_hints.Hex), ("State", str),
              ("RSP", format_hints.Hex), ("Code", format_hints.Hex), ("Region", format_hints.Hex),
              ("Protection", str), ("File", str), ("Suspicious", bool), ("Recovery", str),
-             ("Evidence", str), ("File output", str)], self._generator())
+             ("Evidence", str), ("File output", str)] + extra, self._generator())

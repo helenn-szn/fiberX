@@ -1,52 +1,36 @@
 # Fiber-X
 
-Finds hidden code running in Windows fibers, from a copy of RAM. A Volatility 3 plugin, currently a proof of concept.
+A Volatility 3 plugin that finds hidden code running in Windows fibers, from a copy of RAM.
 
-Question: can Volatility 3 recover Windows fibers from a RAM image and show which code they lead to?
+A fiber lets a program pause one piece of code and switch to another. Windows keeps no kernel record of
+fibers, so a thread that started normally can be running code that belongs to no file. Fiber-X recovers the
+fibers and shows the code they lead to.
+
+## Use
+```
+vol -p plugins -f memory.raw fiberx.FiberX                 # every fiber in processes that use them
+vol -p plugins -f memory.raw fiberx.FiberX --suspicious    # only those leading to code with no file
+vol -p plugins -f memory.raw -o out fiberx.FiberX --suspicious --dump    # also save that code
+```
+`--pid` limits the search. `--orphans` also searches processes with no active fiber (slower).
+
+**A flagged fiber is evidence to investigate, not proof of malware.** Never run a file saved with `--dump`.
 
 ## Files
-- `fiber_demo.c`: harmless test program. Its private code only calls Sleep or SwitchToFiber.
-- `plugins/fiberscan_poc.py`: the recovery script.
-- `test_layout.py`, `test_pagetable.py`, `test_checker.py`: tests that need no Windows machine.
-- `run_experiment.py`: runs all plugins and compares every answer with Windows' own record.
-- `.github/workflows/fiber-test.yml`: builds, captures RAM and compares results on temporary Windows machines.
+- `plugins/fiberx.py`: the plugin.
+- `fiber_demo.c`: harmless test program with nine modes, described at the top of the file.
+- `run_experiment.py`: runs Fiber-X and existing plugins, and compares every answer with Windows' own record.
+- `test_*.py`: tests that need no Windows machine.
+- `.github/workflows/fiber-test.yml`: runs everything on temporary Windows machines. Results are in the Actions tab.
 
-## Run it on GitHub
-The test starts by itself when code is pushed to `main`. To run it again, open Actions,
-choose "fiber recovery test", then Run workflow. Results are attached to the run page.
-
-Never add passwords or keys to this repository. The RAM image itself is not uploaded.
-
-## Expected result
-| Test | Expected |
-|---|---|
-| dormant | SWITCHED_OUT, code address inside the private page, flagged |
-| running | CURRENT, code address inside the private page, flagged |
-| never | NEVER_RUN, not flagged |
-| benign | SWITCHED_OUT, code belongs to fiber_demo.exe, not flagged |
-
-`run_experiment.py` checks this and the run turns red if any answer is wrong or missing.
-The result is in `verdict.txt`. Error output is kept even when a step fails.
-
-## Go or no-go
-A green run means the fiber answers matched. It does not mean the tool is new: read the baseline
-results (`malfind`, `suspicious_threads`, `threads`, `vadinfo`) before deciding.
-
-## Status
-- Tests on made-up data pass. See the Actions tab for the latest result on real Windows memory.
-- x64 only. The fiber layout comes from research on Windows 10 build 19044.
-
-## Assumptions the real run must settle
-- A never-started fiber has a saved RIP of zero.
-- The end of SwitchToFiber is a simple add/pop/ret sequence (its real bytes are saved in `truth_*.json`).
-- The layout and cookie rule from Windows 10 still hold on both servers.
-- GitHub's machines allow a memory capture driver.
+Never add passwords or keys to this repository. RAM images are not uploaded.
 
 ## Limits
-- A flagged fiber is evidence to investigate, not proof of malware.
-- Switched-out fibers are found only if the process still has a thread running as a fiber.
+- x64 processes only. Tested on Windows Server 2022 and 2025.
+- Windows Server 2025 images need Volatility 2.29.0 or newer.
 - Data that was paged out cannot be read.
-- Capture tools such as WinPmem load a driver. Use a disposable machine.
+- Code hidden inside memory that does belong to a file is not flagged.
+- Programs that generate code while running, such as browsers, can legitimately have code with no file.
 
 ## Credit
-Fiber layout and cookie check: Black Hat USA 2023 research by J. Jary (github.com/JanielDary/weetabix).
+Fiber layout and cookie rule: Black Hat USA 2023 research by J. Jary (github.com/JanielDary/weetabix).

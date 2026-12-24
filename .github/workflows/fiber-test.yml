@@ -12,6 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
+        attempt: [1, 2, 3]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     defaults:
@@ -32,18 +33,28 @@ jobs:
             python $t
             if ($LASTEXITCODE) { throw "$t failed" }
           }
-      - name: Build and start the four harmless test programs
+      - name: Open real programs, to look for false alarms
+        run: |
+          foreach ($exe in "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Google\Chrome\Application\chrome.exe") {
+            if (Test-Path $exe) {
+              Start-Process $exe -ArgumentList '--no-first-run',"--user-data-dir=$env:RUNNER_TEMP\$(Split-Path $exe -Leaf)",'https://www.wikipedia.org','https://github.com'
+            }
+          }
+          Start-Process notepad
+          Start-Process powershell -ArgumentList '-NoExit','-Command','Get-Date'
+          Start-Sleep 20
+          Get-Process msedge,chrome,notepad,powershell -ErrorAction SilentlyContinue | Group-Object Name -NoElement | Out-String
+      - name: Build and start the nine harmless test programs
         run: |
           gcc -O1 -Wall -Wextra -Werror -o fiber_demo.exe fiber_demo.c
           if ($LASTEXITCODE) { throw "build failed" }
-          $procs = foreach ($m in 'dormant','running','never','benign') {
+          $modes = 'dormant','running','never','benign','rwx','nested','orphan','many','jit'
+          $procs = foreach ($m in $modes) {
             Start-Process .\fiber_demo.exe -ArgumentList $m,"results\truth_$m.json" -PassThru
           }
           Start-Sleep 10
           foreach ($p in $procs) { if ($p.HasExited) { throw "a test program stopped, exit code $($p.ExitCode)" } }
-          foreach ($m in 'dormant','running','never','benign') {
-            if (-not (Test-Path "results\truth_$m.json")) { throw "$m wrote no ground truth" }
-          }
+          foreach ($m in $modes) { if (-not (Test-Path "results\truth_$m.json")) { throw "$m wrote no ground truth" } }
           "PIDS=$($procs.Id -join ',')" >> $env:GITHUB_ENV
       - name: Capture RAM (this machine is deleted after the run)
         run: |
@@ -71,6 +82,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: results-${{ matrix.os }}
+          name: results-${{ matrix.os }}-${{ matrix.attempt }}
           path: results/
           if-no-files-found: error

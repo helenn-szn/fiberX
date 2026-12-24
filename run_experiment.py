@@ -1,9 +1,17 @@
-"""Runs the script and the existing plugins on one image, then checks the answers against
-what Windows itself reported. Exits with an error unless every check passes."""
+"""Runs Fiber-X and the existing plugins on one image, then checks the answers against what
+Windows itself reported. Exits with an error unless every check passes."""
 import argparse, json, os, subprocess, sys
 
-MODES = ("dormant", "running", "never", "benign")
-FLAG = "SUSPICIOUS"
+# mode: (expected state, should be flagged, where the code address comes from)
+MODES = {
+    "dormant": ("SWITCHED_OUT", True, "saved state"), "running": ("ACTIVE", True, "stack search"),
+    "never": ("NEVER_RUN", True, "saved state"), "rwx": ("SWITCHED_OUT", True, "saved state"),
+    "nested": ("SWITCHED_OUT", True, "stack search"), "orphan": ("SWITCHED_OUT", True, "saved state"),
+    "benign": ("SWITCHED_OUT", False, "-"), "many": ("SWITCHED_OUT", False, "-"), "jit": ("SWITCHED_OUT", False, "-"),
+}
+STUB = bytes.fromhex("534883ec20488bd9488b4b08ff13ebf8")
+BASELINE = (("malfind", "windows.malware.malfind"), ("suspicious_threads", "windows.malware.suspicious_threads"),
+            ("threads", "windows.threads"), ("vadinfo", "windows.vadinfo"))
 
 def num(v):
     return int(v, 0) if isinstance(v, str) else int(v)
@@ -16,9 +24,9 @@ def check_truth(truth):
         if not t:
             bad.append(f"{m}: no ground truth"); continue
         if t["mode"] != m: bad.append(f"{m}: file is for {t['mode']}")
-        if not t["same_teb_flags"] & 4: bad.append(f"{m}: Windows did not set HasFiberData")
-        want = t["test_fiber"] if m == "running" else t["main_fiber"]
-        if t["current_fiber"] != want: bad.append(f"{m}: the wrong fiber was active")
+        if bool(t["same_teb_flags"] & 4) == (m == "orphan"): bad.append(f"{m}: HasFiberData is not as expected")
+        if m != "orphan" and t["current_fiber"] != (t["test_fiber"] if m == "running" else t["main_fiber"]):
+            bad.append(f"{m}: the wrong fiber was active")
         if m == "running" and t["live_return"] != t["stub_return"]:
             bad.append("running: the private code was not on the live stack")
         # a running fiber's saved RIP is stale, so it is recorded but not judged
@@ -27,37 +35,43 @@ def check_truth(truth):
     return bad
 
 def check_rows(truth, rows):
-    """Compare the script's rows with the truth. Returns a list of problems."""
+    """Compare Fiber-X's rows with the truth. Returns a list of problems."""
     bad = []
-    for m in MODES:
+    for m, (state, flagged, recovery) in MODES.items():
         t = truth[m]
         mine = {num(r["Fiber"]): r for r in rows if num(r["PID"]) == t["pid"]}
-        extra = set(mine) - {t["main_fiber"], t["test_fiber"]}
-        if extra: bad.append(f"{m}: reported fibers that do not exist: {[hex(x) for x in extra]}")
-        want = {"dormant": "SWITCHED_OUT", "running": "CURRENT", "never": "NEVER_RUN", "benign": "SWITCHED_OUT"}[m]
+        extra = set(t.get("extra", []))
+        real = {t["main_fiber"], t["test_fiber"]} - {0} | extra
+        if set(mine) - real: bad.append(f"{m}: reported fibers that do not exist: {[hex(x) for x in set(mine) - real]}")
+        if real - set(mine): bad.append(f"{m}: missed {len(real - set(mine))} of {len(real)} fibers: {[hex(x) for x in sorted(real - set(mine))[:4]]}")
+        for a in set(mine) & real - {t["test_fiber"]}:
+            if mine[a]["Suspicious"]: bad.append(f"{m}: normal fiber {a:#x} wrongly flagged")
         r = mine.get(t["test_fiber"])
-        if not r:
-            bad.append(f"{m}: test fiber {t['test_fiber']:#x} not found")
-        else:
-            if r["State"] != want: bad.append(f"{m}: state {r['State']}, expected {want}")
-            flagged, code = FLAG in r["Evidence"], num(r["Code"])
-            if flagged != (m in ("dormant", "running")): bad.append(f"{m}: flagged={flagged} is wrong")
-            if m in ("dormant", "running") and code != t["stub_return"]:
-                bad.append(f"{m}: code {code:#x}, expected {t['stub_return']:#x}")
-            if m == "benign" and not str(r["File"]).lower().endswith("fiber_demo.exe"):
-                bad.append(f"benign: file is {r['File']}")
-        live = mine.get(t["test_fiber"] if m == "running" else t["main_fiber"])
-        if live and "RSP" in live:  # shown for diagnosis; the recovered code address is what is judged
-            print(f"  {m}: live RSP from RAM {num(live['RSP']):#x}, from Windows {t.get('live_rsp', 0):#x}")
+        if r:
+            if r["State"] != state: bad.append(f"{m}: state {r['State']}, expected {state}")
+            if r["Suspicious"] is not flagged: bad.append(f"{m}: flagged={r['Suspicious']} is wrong")
+            if flagged:
+                want = t["code"] if m == "never" else t["stub_return"]
+                if num(r["Code"]) != want: bad.append(f"{m}: code {num(r['Code']):#x}, expected {want:#x}")
+                if num(r["Region"]) != t["code"]: bad.append(f"{m}: region {num(r['Region']):#x}, expected {t['code']:#x}")
+                if r["Recovery"] != recovery: bad.append(f"{m}: recovery {r['Recovery']}, expected {recovery}")
+            elif not str(r["File"]).lower().endswith("fiber_demo.exe"):
+                bad.append(f"{m}: file is {r['File']}")
+            if state == "ACTIVE" and num(r["TID"]) != t["tid"]: bad.append(f"{m}: wrong thread ID")
         r = mine.get(t["main_fiber"])
-        want = "SWITCHED_OUT" if m == "running" else "CURRENT"
-        if not r: bad.append(f"{m}: main fiber not found")
-        else:
-            if r["State"] != want: bad.append(f"{m}: main fiber state {r['State']}, expected {want}")
-            if FLAG in r["Evidence"]: bad.append(f"{m}: main fiber wrongly flagged")
-        if m != "never" and mine.get(t["test_fiber"], {}).get("State") == "CURRENT" and \
-                num(mine[t["test_fiber"]]["TID"]) != t["tid"]:
-            bad.append(f"{m}: wrong thread ID")
+        want = "SWITCHED_OUT" if m == "running" else "ACTIVE"
+        if r and r["State"] != want: bad.append(f"{m}: main fiber state {r['State']}, expected {want}")
+    return bad
+
+def check_dumps(truth, rows, folder):
+    bad = []
+    for m, (_, flagged, _) in MODES.items():
+        r = next((r for r in rows if num(r["PID"]) == truth[m]["pid"] and num(r["Fiber"]) == truth[m]["test_fiber"]), None)
+        if not flagged or not r: continue
+        path = os.path.join(folder, str(r["File output"]))
+        if not os.path.isfile(path): bad.append(f"{m}: no saved code"); continue
+        with open(path, "rb") as f:
+            if f.read(len(STUB)) != STUB: bad.append(f"{m}: the saved code is not the code we placed there")
     return bad
 
 def flatten(rows):
@@ -66,70 +80,77 @@ def flatten(rows):
         yield from flatten(r.get("__children") or [])
 
 def vol(args, name, plugin, *extra):
-    cmd = [args.vol, "-q", "-r", "json", "-p", "plugins", "-f", args.image, plugin, *extra]
+    cmd = [args.vol, "-q", "-r", "json", "-o", args.dumps, "-p", "plugins", "-f", args.image, plugin, *extra]
     p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     for ext, data in (("json", p.stdout), ("stderr.txt", p.stderr)):
         with open(os.path.join(args.results, f"{name}.{ext}"), "w", encoding="utf-8") as f: f.write(data)
     if p.returncode:
-        raise RuntimeError(f"{plugin} failed with exit code {p.returncode}: {p.stderr[-600:]}")
+        raise RuntimeError(f"{plugin} failed with exit code {p.returncode}: {p.stderr[-900:]}")
     try:
         return list(flatten(json.loads(p.stdout)))
     except ValueError:
         raise RuntimeError(f"{plugin} did not return valid JSON")
 
-def show(args, truth):
+def show(truth, rows):
     """Put the evidence in the log, so a red run can be explained without other files."""
     for m, t in truth.items():
-        raw = bytes.fromhex(t["test_raw"])
-        print(f"TRUTH {m}: " + " ".join(f"{k}={v:#x}" for k, v in t.items() if isinstance(v, int)))
-        print(f"  rip bytes {t['rip_bytes']} saved rsp {int.from_bytes(raw[0xC8:0xD0], 'little'):#x}"
-              f" context flags {int.from_bytes(raw[0x60:0x64], 'little'):#x} stack {t.get('saved_stack', '')}")
-    path = os.path.join(args.results, "fiberscan.json")
-    if os.path.exists(path):
-        with open(path, encoding="utf-8") as f: text = f.read()
-        try:
-            for r in flatten(json.loads(text)):
-                print("ROW", " ".join(f"{k}={num(r[k]):#x}" for k in ("PID", "TID", "Fiber", "RSP", "Code")), r["State"], r["File"], "|", r["Evidence"])
-        except ValueError: pass
+        print(f"TRUTH {m}: " + " ".join(f"{k}={v:#x}" for k, v in t.items() if isinstance(v, int)), "rip", t["rip_bytes"][:24])
+    pids = {t["pid"]: m for m, t in truth.items()}
+    for r in rows:
+        if num(r["PID"]) in pids and not (pids[num(r["PID"])] == "many" and num(r["Fiber"]) in truth["many"]["extra"]):
+            print(f"ROW {pids[num(r['PID'])]}", " ".join(f"{k}={num(r[k]):#x}" for k in ("TID", "Fiber", "RSP", "Code")),
+                  r["State"], r["Protection"], r["File"], "| flagged", r["Suspicious"], "|", r["Recovery"], "|", r["Evidence"], "|", r["File output"])
 
 def explain_unreadable(args):
     p = subprocess.run([args.vol, "-vvvv", "-f", args.image, "windows.info"], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    with open(os.path.join(args.results, "info_debug.txt"), "w", encoding="utf-8") as f: f.write(p.stderr)
-    keep = [x for x in p.stderr.splitlines() if any(w in x.lower() for w in ("dtb", "pdb", "kernel", "symbol", "stack", "error", "exception", "download"))]
-    print("DEBUG why the image was not readable:"); print("\n".join(x[:260] for x in keep[:40] + ["..."] + keep[-40:]))
+    keep = [x for x in p.stderr.splitlines() if any(w in x.lower() for w in ("dtb", "pdb", "stack", "download"))]
+    print("DEBUG why the image was not readable:"); print("\n".join(x[:260] for x in keep[-50:]))
 
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("image"); a.add_argument("results"); a.add_argument("--build", type=int, required=True)
-    a.add_argument("--vol", default="vol"); args = a.parse_args()
-    bad, truth = [], {}
+    a.add_argument("--vol", default="vol"); a.add_argument("--dumps", default="dumps"); args = a.parse_args()
+    os.makedirs(args.dumps, exist_ok=True)
+    bad, truth, rows = [], {}, []
     for m in MODES:
         path = os.path.join(args.results, f"truth_{m}.json")
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f: truth[m] = json.load(f)
     bad += ["TEST SETUP " + b for b in check_truth(truth)]
     if len(truth) == len(MODES):
-        pids = ["--pid", *(str(truth[m]["pid"]) for m in MODES)]
+        ours = {truth[m]["pid"]: m for m in MODES}
+        pids = ["--pid", *map(str, ours)]
         try:
             info = {r["Variable"]: str(r["Value"]) for r in vol(args, "info", "windows.info")}
             build = info.get("Major/Minor", "").split(".")[-1]
             if build != str(args.build): bad.append(f"IMAGE build {build!r}, this machine is {args.build}")
-            seen = {num(r["PID"]) for r in vol(args, "pslist", "windows.pslist", *pids)}
-            bad += [f"IMAGE {m} process is missing" for m in MODES if truth[m]["pid"] not in seen]
+            seen = {num(r["PID"]) for r in vol(args, "pslist", "windows.pslist")}
+            bad += [f"IMAGE {m} process is missing" for p, m in ours.items() if p not in seen]
         except (RuntimeError, KeyError) as e:
             bad.append(f"IMAGE {e}"); explain_unreadable(args)
-        try: bad += ["FIBER " + b for b in check_rows(truth, vol(args, "fiberscan", "fiberscan_poc.FiberScanPoC", *pids))]
+        try:
+            rows = vol(args, "fiberx", "fiberx.FiberX", *pids, "--orphans", "--dump")
+            bad += ["FIBER " + b for b in check_rows(truth, rows) + check_dumps(truth, rows, args.dumps)]
         except (RuntimeError, KeyError) as e: bad.append(f"FIBER {e}")
+        try:  # every process on the machine, to look for false alarms
+            every = vol(args, "fiberx_all", "fiberx.FiberX")
+            other = [r for r in every if num(r["PID"]) not in ours]
+            print(f"Other programs: {len(other)} fibers in {len({num(r['PID']) for r in other})} processes, {sum(r['Suspicious'] for r in other)} flagged")
+            for n in sorted({r["Process"] for r in other}):
+                mine = [r for r in other if r["Process"] == n]
+                print(f"  {n}: {len(mine)} fibers, {sum(r['Suspicious'] for r in mine)} flagged, states {sorted({r['State'] for r in mine})}")
+            bad += [f"FALSE ALARM {r['Process']} {num(r['PID'])}: {r['Evidence']} at {num(r['Code']):#x} ({r['Protection']})" for r in other if r["Suspicious"]]
+            err = open(os.path.join(args.results, "fiberx_all.stderr.txt"), encoding="utf-8").read()
+            print("  warnings:", err.count("could not be fully read"))
+        except (RuntimeError, KeyError) as e: bad.append(f"FIBER whole machine: {e}")
         print("Baseline: does an existing plugin already point at these processes?")
-        for name, plugin in (("malfind", "windows.malware.malfind"), ("suspicious_threads", "windows.malware.suspicious_threads"),
-                             ("threads", "windows.threads"), ("vadinfo", "windows.vadinfo")):
+        for name, plugin in BASELINE:
             try:
-                rows = vol(args, name, plugin, *([] if name == "threads" else pids))  # threads has no --pid
-                rows = [r for r in rows if num(r["PID"]) in {t["pid"] for t in truth.values()}]
-                print(f"  {name}: " + ", ".join(f"{m}={sum(num(r['PID']) == truth[m]['pid'] for r in rows)}" for m in MODES) + " rows")
-                if name in ("threads", "vadinfo") and not rows: bad.append(f"BASELINE {name} returned nothing")
+                found = vol(args, name, plugin, *([] if name == "threads" else pids))  # threads has no --pid
+                print(f"  {name}: " + ", ".join(f"{m}={sum(num(r['PID']) == p for r in found)}" for p, m in ours.items()) + " rows")
+                if name in ("threads", "vadinfo") and not found: bad.append(f"BASELINE {name} returned nothing")
             except (RuntimeError, KeyError) as e: bad.append(f"BASELINE {e}")
-    show(args, truth)
+    show(truth, rows)
     verdict = "PASS: every fiber matched Windows' own record" if not bad else "FAIL:\n" + "\n".join("  - " + b for b in bad)
     print(verdict)
     with open(os.path.join(args.results, "verdict.txt"), "w", encoding="utf-8") as f: f.write(verdict + "\n")

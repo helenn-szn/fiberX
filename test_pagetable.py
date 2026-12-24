@@ -23,12 +23,14 @@ def build():
 if __name__ == "__main__":
     ctx, layer = build()
     print("raw return value:", type(layer._translate_entry(0x10000)).__name__, layer._translate_entry(0x10000))
-    import fiberscan_poc as f
-    got = [f.is_executable(layer, a) for a in (0x10123, 0x11123, 0x12123, 0x13123, 0x14123)]
+    import fiberx as f
+    got = [f.entry_executable(f.page_entry(layer, a)) for a in (0x10123, 0x11123, 0x12123, 0x13123, 0x14123)]
     assert got == [True, False, None, True, False], got
     class Vad: FirstPrototypePte = 0x10800
-    mem = f.ProcessMemory(ctx, layer, [(0x15000, 0x15FFF, "x.dll", Vad()), (0x12000, 0x12FFF, None, Vad)])
+    mem = f.ProcessMemory(ctx, layer, [f.Region(0x15000, 0x15FFF, "x.dll", Vad()), f.Region(0x10000, 0x14FFF, None, None)])
     assert mem.read(0x15123, 8) == b"SHAREDPG" and mem.executable(0x15123) is True
     assert mem.read(0x14FFC, 0x12F)[-8:] == b"SHAREDPG", "reads across a normal and a trimmed page"
+    assert mem.unbacked_code(0x10010) and not mem.unbacked_code(0x11010) and not mem.unbacked_code(0x15010)
+    assert [(s, len(d)) for s, d in mem.runs(mem.regions[1])] == [(0x10000, 0x2000), (0x13000, 0x2000)]
     assert mem.read(0x16000, 8) is None
     print("page permission and shared page tests passed")

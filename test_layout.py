@@ -1,5 +1,5 @@
 """Synthetic tests: prove the parsing logic, NOT that it works on real Windows memory."""
-import sys, os, struct, random
+import sys, struct, random
 sys.path.insert(0, "plugins")
 import fiberscan_poc as f
 SECRET, HEAP, SW, CODE = 0x1122334455667788, 0x20000000000, 0x7FFACA24B463, 0x1A0000000E
@@ -20,7 +20,7 @@ got = dict(f.scan(bytes(heap), HEAP, SECRET))
 assert set(got) == set(want), "finds both real fibers, rejects wrong cookie and random data"
 a = HEAP+0x9A40; assert f.cookie_base(a, got[a]) == SECRET
 stub = bytes.fromhex("534883ec20488bd9488b4b08ff13ebf8")
-mem = {(SW, 32): bytes.fromhex("4883c428c3").ljust(32, b"\xcc"), (0x50000E28, 8): struct.pack("<Q", CODE), (CODE-7, 7): stub[7:14]}
+mem = {(SW, 32): bytes.fromhex("4883c428c3").ljust(32, b"\xcc"), (0x50000E00, 8): struct.pack("<Q", SW), (0x50000E30, 8): struct.pack("<Q", CODE), (CODE-7, 7): stub[7:14]}
 read = lambda x, n: mem.get((x, n))
 assert f.resume_address(got[a], read) == ("SWITCHED_OUT", CODE)
 assert f.resume_address(got[HEAP+0x1230], read) == ("NEVER_RUN", None)

@@ -65,13 +65,9 @@ def return_slot(code):
     return None
 
 
-def is_executable(layer, addr):
-    """Current page permission: True, False, or None if the page is not in RAM.
-    _translate_entry returns (entry, position), although its type hint says int."""
-    try:
-        entry, _ = layer._translate_entry(addr & layer.page_mask)
-    except exceptions.InvalidAddressException:
-        return None
+def entry_executable(entry):
+    """Permission held in a page-table entry: True, False, or None if it is neither
+    a hardware nor a transition entry."""
     if entry & 1:
         return not entry >> 63 & 1          # hardware page: NX is bit 63
     if entry & 1 << 11 and not entry & 1 << 10:
@@ -79,16 +75,87 @@ def is_executable(layer, addr):
     return None
 
 
+def page_entry(layer, addr):
+    """The process's own entry for a page, or what is left of it if it is not present.
+    _translate_entry returns (entry, position), although its type hint says int."""
+    try:
+        return layer._translate_entry(addr & layer.page_mask)[0]
+    except exceptions.PagedInvalidAddressException as e:
+        return e.entry
+    except exceptions.InvalidAddressException:
+        return 0
+
+
+def is_executable(layer, addr):
+    return entry_executable(page_entry(layer, addr))
+
+
+class ProcessMemory:
+    """Reads a process, falling back to Windows' prototype entries for shared pages
+    (such as DLL code) that are in RAM but trimmed from this process's own page table."""
+
+    def __init__(self, context, layer, vads):
+        self.context, self.layer, self.vads = context, layer, vads
+        self.physical = context.layers[layer.config["memory_layer"]]
+
+    def vad(self, addr):
+        return next((v for v in self.vads if v[0] <= addr <= v[1]), None)
+
+    def shared_entry(self, addr):
+        v = self.vad(addr)
+        if not v:
+            return None
+        try:
+            first = int(v[3].FirstPrototypePte)
+            raw = self.layer.read(first + 8 * ((addr >> 12) - (v[0] >> 12)), 8)
+            return q(raw, 0)
+        except (exceptions.InvalidAddressException, AttributeError):
+            return None
+
+    def read(self, addr, size):
+        try:
+            return self.layer.read(addr, size)
+        except exceptions.InvalidAddressException:
+            pass
+        out = b""
+        while len(out) < size:
+            a = addr + len(out)
+            n = min(size - len(out), 0x1000 - (a & 0xFFF))
+            try:
+                out += self.layer.read(a, n)
+                continue
+            except exceptions.InvalidAddressException:
+                entry = self.shared_entry(a)
+            if entry is None or entry_executable(entry) is None:
+                return None
+            try:
+                out += self.physical.read((entry & 0xFFFFFFFFF000) | (a & 0xFFF), n)
+            except exceptions.InvalidAddressException:
+                return None
+        return out
+
+    def executable(self, addr):
+        own = is_executable(self.layer, addr)
+        if own is None:
+            shared = self.shared_entry(addr)
+            own = entry_executable(shared) if shared is not None else None
+        return own
+
+
 def resume_address(raw, read):
-    """Return (state, code address). The saved RIP normally sits inside
-    SwitchToFiber, so the real caller has to be read from the saved stack."""
+    """Return (state, code address) for a fiber that is not running.
+    SwitchToFiber saves RIP as its own ending and leaves RSP pointing at that same
+    address, so the ending really runs from RSP + 8 and returns to the caller."""
     rip, rsp = q(raw, O_RIP), q(raw, O_RSP)
     if rip == 0:
         return "NEVER_RUN", None
-    code = read(rip, 32)
+    code = read(rip, 32) or read(rip, 8)
     up = return_slot(code) if code else None
     if up is None:
         return "UNKNOWN_RIP", None          # report it; never guess
+    top = read(rsp, 8)
+    if top and q(top, 0) == rip:
+        up += 8
     ret = read(rsp + up, 8)
     return "SWITCHED_OUT", q(ret, 0) if ret else None
 
@@ -133,11 +200,10 @@ class FiberScanPoC(interfaces.plugins.PluginInterface):
         layer = self.context.layers[proc.add_process_layer()]
         name, pid = utility.array_to_string(proc.ImageFileName), int(proc.UniqueProcessId)
 
-        def read(addr, size):
-            try:
-                return layer.read(addr, size)
-            except exceptions.InvalidAddressException:
-                return None
+        vads = [(int(v.get_start()), int(v.get_end()), v.get_file_name(), v)
+                for v in proc.get_vad_root().traverse()]
+        memory = ProcessMemory(self.context, layer, vads)
+        read = memory.read
 
         current, secrets, trap = {}, set(), {}
         for t in threads.Threads.list_threads(self.context, kernel, proc):
@@ -152,7 +218,9 @@ class FiberScanPoC(interfaces.plugins.PluginInterface):
             raw = read(addr, SIZE)
             if not raw or not plausible(raw, active=True):
                 yield 0, (name, pid, tid, format_hints.Hex(addr), "CURRENT", format_hints.Hex(0),
-                          format_hints.Hex(0), "-", "Thread is a fiber, but its object is paged out or unrecognised")
+                          format_hints.Hex(0), "-",
+                          "Thread is a fiber, but its object is " + ("unrecognised" if raw else
+                          f"not in RAM (page entry {page_entry(layer, addr):#x})"))
                 continue
             current[addr] = (tid, raw)
             secrets.add(cookie_base(addr, raw))
@@ -165,18 +233,15 @@ class FiberScanPoC(interfaces.plugins.PluginInterface):
         if not current:
             return
 
-        vads = [(int(v.get_start()), int(v.get_end()), v.get_file_name())
-                for v in proc.get_vad_root().traverse()]
-
         def where(addr):
-            for s, e, f in vads:
-                if s <= addr <= e:
-                    # the page table shows the protection now; the VAD only the original one
-                    return f if isinstance(f, str) and f else None, is_executable(layer, addr)
-            return None, None
+            v = memory.vad(addr)
+            if not v:
+                return None, None
+            # the page table shows the protection now; the VAD only the original one
+            return v[2] if isinstance(v[2], str) and v[2] else None, memory.executable(addr)
 
         found = dict((a, r) for a, (_, r) in current.items())
-        for s, e, f in vads:
+        for s, e, f, _ in vads:
             if (isinstance(f, str) and f) or e - s > 0x10000000:
                 continue
             run_start, run = None, b""
@@ -211,7 +276,9 @@ class FiberScanPoC(interfaces.plugins.PluginInterface):
             if state == "NEVER_RUN":
                 note = "Created but never switched to"
             elif state == "UNKNOWN_RIP":
-                note = f"Saved RIP {q(raw, O_RIP):#x} is not a recognised switch routine"
+                rip = q(raw, O_RIP)
+                note = f"Saved RIP {rip:#x} " + ("is not a recognised switch routine" if read(rip, 8) else
+                    f"is not in RAM (page entry {page_entry(layer, rip):#x}, shared entry {memory.shared_entry(rip) or 0:#x})")
             elif code is None:
                 note = "No private executable code found on the stack"
             elif path:

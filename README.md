@@ -33,8 +33,7 @@ A green run means the fiber answers matched. It does not mean the tool is new: r
 results (`malfind`, `suspicious_threads`, `threads`, `vadinfo`) before deciding.
 
 ## Status
-- Tests on made-up data pass and Volatility 2.28.2 loads the script.
-- NOT yet tested on a real Windows memory image. The demo compiles but has not been run on Windows.
+- Tests on made-up data pass. See the Actions tab for the latest result on real Windows memory.
 - x64 only. The fiber layout comes from research on Windows 10 build 19044.
 
 ## Assumptions the real run must settle

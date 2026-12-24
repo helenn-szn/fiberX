@@ -12,16 +12,23 @@ def build():
     put(0x4000, 0x11, 0x6000 | 7 | 1 << 63)    # 0x11000: not executable
     put(0x4000, 0x13, 0x7000 | 1 << 11 | 3 << 5)  # 0x13000: transition page, execute-read
     put(0x4000, 0x14, 0x8000 | 1 << 11 | 4 << 5)  # 0x14000: transition page, read-write
+    put(0x4000, 0x15, 1 << 10)                 # 0x15000: trimmed; shared entry lives at 0x10800
+    struct.pack_into("<Q", ram, 0x5800, 0x7000 | 1)
+    ram[0x7123:0x712B] = b"SHAREDPG"
     ctx = contexts.Context()
     ctx.add_layer(physical.BufferDataLayer(ctx, "phys", "phys", bytes(ram)))
     ctx.config["l.memory_layer"] = "phys"; ctx.config["l.page_map_offset"] = 0x1000
-    return intel.WindowsIntel32e(ctx, "l", "l")
+    return ctx, intel.WindowsIntel32e(ctx, "l", "l")
 
 if __name__ == "__main__":
-    layer = build()
+    ctx, layer = build()
     print("raw return value:", type(layer._translate_entry(0x10000)).__name__, layer._translate_entry(0x10000))
     import fiberscan_poc as f
-    if hasattr(f, "is_executable"):
-        got = [f.is_executable(layer, a) for a in (0x10123, 0x11123, 0x12123, 0x13123, 0x14123)]
-        assert got == [True, False, None, True, False], got
-        print("page permission tests passed")
+    got = [f.is_executable(layer, a) for a in (0x10123, 0x11123, 0x12123, 0x13123, 0x14123)]
+    assert got == [True, False, None, True, False], got
+    class Vad: FirstPrototypePte = 0x10800
+    mem = f.ProcessMemory(ctx, layer, [(0x15000, 0x15FFF, "x.dll", Vad()), (0x12000, 0x12FFF, None, Vad)])
+    assert mem.read(0x15123, 8) == b"SHAREDPG" and mem.executable(0x15123) is True
+    assert mem.read(0x14FFC, 0x12F)[-8:] == b"SHAREDPG", "reads across a normal and a trimmed page"
+    assert mem.read(0x16000, 8) is None
+    print("page permission and shared page tests passed")

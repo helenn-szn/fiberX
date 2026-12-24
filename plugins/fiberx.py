@@ -361,6 +361,10 @@ class FiberX(interfaces.plugins.PluginInterface):
                         ACTIVE: "Running code with no file behind it",
                         SWITCHED_OUT: "Paused in code with no file behind it",
                         UNKNOWN: "Stack leads to code with no file behind it"}[state]
+                if memory.read(code & ~0xFFF, PAGE) is None:
+                    note += "; WARNING: this code page is not in RAM"
+                elif state != NEVER_RUN and not after_call(code, memory.read):
+                    note += "; WARNING: no call instruction before this address, the page may have changed during capture"
             elif self.config.get("suspicious"):
                 continue
             if not confirmed and addr in dormant and addr not in active:
@@ -370,22 +374,28 @@ class FiberX(interfaces.plugins.PluginInterface):
             protection = region.vad.get_protection(protections, vadinfo.winnt_protections) if region else "-"
             dumped = "-"
             if frame is not None and self.config.get("dump") and region:
-                dumped = self._dump(memory, region, pid, addr)
+                dumped, missing = self._dump(memory, region, pid, addr)
+                if missing:
+                    note += f"; {missing} pages of the saved region were not in RAM and are filled with zeros"
             yield 0, (pid, name, tid, format_hints.Hex(addr), state, format_hints.Hex(rsp),
                       format_hints.Hex(code or 0), format_hints.Hex(region.start if region else 0),
                       protection, region.file if region and region.file else "-",
                       frame is not None, recovery, note, dumped)
 
-    def _dump(self, memory, region, pid, fiber):
+    def _dump(self, memory, region, pid, fiber) -> Tuple[str, int]:
+        """Save the region. Returns the file name and how many pages were missing."""
+        missing = 0
         size = min(region.end - region.start + 1, MAX_DUMP)
         try:
             with self.open(f"pid.{pid}.fiber.{fiber:#x}.region.{region.start:#x}.dmp") as f:
                 for page in range(region.start, region.start + size, PAGE):
-                    f.write(memory.read(page, PAGE) or b"\0" * PAGE)
-                return f.preferred_filename
+                    data = memory.read(page, PAGE)
+                    missing += data is None
+                    f.write(data or b"\0" * PAGE)
+                return f.preferred_filename, missing
         except OSError as e:
             vollog.error(f"Could not save region {region.start:#x}: {e}")
-            return "Error, see log"
+            return "Error, see log", 0
 
     def run(self):
         return renderers.TreeGrid(

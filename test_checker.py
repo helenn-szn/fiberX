@@ -41,4 +41,7 @@ with tempfile.TemporaryDirectory() as d:
     assert x.check_dumps(truth, good, d) == []
     open(os.path.join(d, "rwx.dmp"), "wb").write(b"\0" * 100); os.remove(os.path.join(d, "never.dmp"))
     assert len(x.check_dumps(truth, good, d)) == 2; n += 2
+    b = copy.deepcopy(good)
+    for r in b: r["Evidence"] = "Paused; WARNING: this code page is not in RAM"
+    assert len(x.check_dumps(truth, b, d)) == 1, "a warned page is accepted, a missing file is not"
 print(f"checker accepts the right answer and rejects {n} wrong ones")

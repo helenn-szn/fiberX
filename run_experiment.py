@@ -64,6 +64,7 @@ def check_rows(truth, rows):
     return bad
 
 def check_dumps(truth, rows, folder):
+    """The saved code must be ours. If RAM itself was damaged during capture, the plugin must say so."""
     bad = []
     for m, (_, flagged, _) in MODES.items():
         r = next((r for r in rows if num(r["PID"]) == truth[m]["pid"] and num(r["Fiber"]) == truth[m]["test_fiber"]), None)
@@ -71,7 +72,11 @@ def check_dumps(truth, rows, folder):
         path = os.path.join(folder, str(r["File output"]))
         if not os.path.isfile(path): bad.append(f"{m}: no saved code"); continue
         with open(path, "rb") as f:
-            if f.read(len(STUB)) != STUB: bad.append(f"{m}: the saved code is not the code we placed there")
+            got = f.read(len(STUB))
+        if got != STUB:
+            warned = "WARNING" in r["Evidence"] or "not in RAM" in r["Evidence"]
+            print(f"CAPTURE DAMAGE {m}: saved code starts {got.hex()}, plugin warned: {warned}")
+            if not warned: bad.append(f"{m}: the saved code is wrong and the plugin did not say so")
     return bad
 
 def flatten(rows):

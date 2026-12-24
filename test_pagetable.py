@@ -33,4 +33,11 @@ if __name__ == "__main__":
     assert mem.unbacked_code(0x10010) and not mem.unbacked_code(0x11010) and not mem.unbacked_code(0x15010)
     assert [(s, len(d)) for s, d in mem.runs(mem.regions[1])] == [(0x10000, 0x2000), (0x13000, 0x2000)]
     assert mem.read(0x16000, 8) is None
+
+    class Flags:
+        def __init__(self, kind, name=None): self.kind, self.name = kind, name
+        u = property(lambda s: s); VadFlags = u; VadType = property(lambda s: s.kind)
+        def has_member(self, m): return False
+        def get_file_name(self): return self.name
+    assert f.region_file(Flags(2, "a.dll")) == "a.dll" and f.region_file(Flags(2)) and f.region_file(Flags(0)) is None
     print("page permission and shared page tests passed")

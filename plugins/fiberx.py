@@ -28,6 +28,7 @@ CONTEXT_FLAGS = (struct.pack("<I", 0x10000B), struct.pack("<I", 0x10000F))
 TEB_STACK, TEB_FIBERDATA, TEB_SELF, TEB_SAMEFLAGS, HAS_FIBER = 0x08, 0x20, 0x30, 0x17EE, 1 << 2
 
 USER_MAX = 0x7FFFFFFFFFFF
+VAD_IMAGE = 2
 PAGE = 0x1000
 MAX_STACK_SCAN = 0x8000
 MAX_REGION = 0x40000000
@@ -140,6 +141,21 @@ class Region(NamedTuple):
     end: int
     file: Optional[str]
     vad: object
+
+
+def region_file(vad) -> Optional[str]:
+    """The file behind a region, or None if there is none. A program or DLL whose name is
+    missing from RAM still counts as a file, otherwise it would be reported as hidden code."""
+    name = vad.get_file_name()
+    if isinstance(name, str) and name:
+        return name
+    owner = vad.Core if vad.has_member("Core") else vad
+    try:
+        if int(owner.u.VadFlags.VadType) == VAD_IMAGE:
+            return "(program file, name not in RAM)"
+    except (exceptions.InvalidAddressException, AttributeError):
+        pass
+    return None
 
 
 class ProcessMemory:
@@ -284,7 +300,8 @@ class FiberX(interfaces.plugins.PluginInterface):
                 vollog.info(f"TEB of thread {tid} is not in RAM")
                 continue
             if q(data, TEB_SELF - TEB_STACK) != teb:  # a healthy TEB holds its own address
-                vollog.warning(f"TEB of thread {tid} changed during capture, thread skipped")
+                vollog.warning(f"TEB {teb:#x} of thread {tid} holds {q(data, TEB_SELF - TEB_STACK):#x} instead of its own address, thread skipped"
+                               f" (exit time {t.get_exit_time()}, page entry {page_entry(memory.layer, teb):#x})")
                 continue
             if not struct.unpack("<H", flags)[0] & HAS_FIBER:
                 continue
@@ -324,8 +341,7 @@ class FiberX(interfaces.plugins.PluginInterface):
         name = utility.array_to_string(proc.ImageFileName)
         regions = []
         for v in proc.get_vad_root().traverse():
-            f = v.get_file_name()
-            regions.append(Region(int(v.get_start()), int(v.get_end()), f if isinstance(f, str) and f else None, v))
+            regions.append(Region(int(v.get_start()), int(v.get_end()), region_file(v), v))
         memory = ProcessMemory(self.context, layer, regions)
 
         active = self._active_fibers(kernel, proc, memory)

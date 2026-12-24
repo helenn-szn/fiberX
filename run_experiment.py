@@ -1,6 +1,6 @@
 """Runs Fiber-X and the existing plugins on one image, then checks the answers against what
 Windows itself reported. Exits with an error unless every check passes."""
-import argparse, json, os, subprocess, sys
+import argparse, collections, json, os, re, subprocess, sys, time
 
 # mode: (expected state, should be flagged, where the code address comes from)
 MODES = {
@@ -138,7 +138,9 @@ def main():
             bad += ["FIBER " + b for b in check_rows(truth, rows) + check_dumps(truth, rows, args.dumps)]
         except (RuntimeError, KeyError) as e: bad.append(f"FIBER {e}")
         try:  # every process on the machine, to look for false alarms
-            every = vol(args, "fiberx_all", "fiberx.FiberX")
+            began = time.time(); vol(args, "fiberx_quick", "fiberx.FiberX"); quick = time.time() - began
+            began = time.time(); every = vol(args, "fiberx_all", "fiberx.FiberX", "--orphans")
+            print(f"Whole machine: normal search {quick:.0f}s, with --orphans {time.time() - began:.0f}s")
             other = [r for r in every if num(r["PID"]) not in ours]
             print(f"Other programs: {len(other)} fibers in {len({num(r['PID']) for r in other})} processes, {sum(r['Suspicious'] for r in other)} flagged")
             for n in sorted({r["Process"] for r in other}):
@@ -146,7 +148,11 @@ def main():
                 print(f"  {n}: {len(mine)} fibers, {sum(r['Suspicious'] for r in mine)} flagged, states {sorted({r['State'] for r in mine})}")
             bad += [f"FALSE ALARM {r['Process']} {num(r['PID'])}: {r['Evidence']} at {num(r['Code']):#x} ({r['Protection']})" for r in other if r["Suspicious"]]
             err = open(os.path.join(args.results, "fiberx_all.stderr.txt"), encoding="utf-8").read()
-            print("  warnings:", err.count("could not be fully read"), "processes unreadable,", err.count("changed during capture"), "threads damaged")
+            print("  warnings:", err.count("could not be fully read"), "processes unreadable,", err.count("thread skipped"), "threads skipped")
+            skipped = re.findall(r"holds (0x[0-9a-f]+) instead.*exit time (.*?), page entry (0x[0-9a-f]+)", err)
+            print("  skipped threads:", collections.Counter(("zero" if a == "0x0" else "other data", "ended" if e[:1].isdigit() else "alive",
+                  "page present" if int(p, 0) & 1 else "page set aside" if int(p, 0) >> 11 & 1 else "shared page") for a, e, p in skipped))
+            for line in [x for x in err.splitlines() if "thread skipped" in x][:4]: print("   ", line[-230:])
         except (RuntimeError, KeyError) as e: bad.append(f"FIBER whole machine: {e}")
         print("Baseline: does an existing plugin already point at these processes?")
         for name, plugin in BASELINE:

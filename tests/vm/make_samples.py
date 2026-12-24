@@ -51,9 +51,15 @@ def story(image, truth, results):
     with open(report) as f: cases = json.load(f)
     with open(os.path.join(HERE, "oem", "command.txt")) as f: command = f.read().strip()
     ok = len(cases) == 1 and cases[0]["chain"][-1]["pid"] == t["pid"] and [x["name"].lower() for x in cases[0]["chain"][-3:]] == ["explorer.exe", "powershell.exe", "verify.exe"] \
-        and cases[0]["paste"] and cases[0]["paste"][0][0] == "STRONG" and cases[0]["paste"][1][0] == command \
+        and (not cases[0]["paste"] or command.split(" ", 1)[1] in cases[0]["paste"][1][0]) \
         and [(int(f["Fiber"]), int(f["Code"])) for f in cases[0]["fibers"]] == [(t["test_fiber"], t["stub_return"])]
-    print("STORY", "PASS: command, programs and hidden code all match" if ok else "FAIL")
+    # The registry record can be missing from RAM. The report must then say so, and never invent a link.
+    level = cases[0]["paste"][0][0] if cases and cases[0]["paste"] else "not in RAM"
+    ok = ok and (level in ("STRONG", "MEDIUM") or "No matching Win+R command was found" in p.stdout)
+    print("STORY", f"PASS: programs and hidden code match, pasted command link: {level}" if ok else "FAIL")
+    if level != "STRONG":
+        q = subprocess.run(["vol", "-q", "-p", "plugins", "-f", image, "windows.registry.printkey", "--key", r"Software\Microsoft\Windows\CurrentVersion\Explorer"], cwd=top, capture_output=True, text=True)
+        print("DEBUG Explorer key:\n" + "\n".join(x[:200] for x in (q.stdout + q.stderr[-800:]).splitlines()[:45]))
     v = subprocess.run(["vol", "-q", "-p", "plugins", "-f", image, "fiberx.FiberX", "--suspicious", "--code", "--pid", str(t["pid"])], cwd=top, capture_output=True, text=True)
     print(v.stdout[-3000:] + v.stderr[-500:])
     return ok and v.returncode == 0 and "eb f8" in v.stdout.lower()

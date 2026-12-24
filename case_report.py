@@ -1,7 +1,7 @@
 """Tells the story behind a flagged fiber: what was typed or pasted, what it started, and the hidden code.
 Usage: python case_report.py memory.raw [--json report.json]
 Joins existing Volatility plugins (printkey, pslist, cmdline) with Fiber-X. Every line shows its evidence."""
-import argparse, datetime, json, subprocess, sys
+import argparse, datetime, json, mmap, subprocess, sys
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU"
 WINDOW = datetime.timedelta(seconds=15)
@@ -47,7 +47,15 @@ def link(command, chain):
         if near and started_by_desktop: return "WEAK", p, "same moment only"
     return None
 
-def build(fibers, processes, commands, runs):
+def leftover(image, p):
+    """If the registry key cannot be read, look for a copy of its record elsewhere in the image.
+    Windows ends every Win+R entry with \\1, which a normal command line does not have."""
+    text = p["command"].split('" ', 1)[-1] if p["command"].startswith('"') else p["command"].partition(" ")[2]
+    if len(text) < 12: return False
+    with open(image, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+        return m.find((text + "\\1").encode("utf-16-le")) != -1
+
+def build(fibers, processes, commands, runs, image=None):
     lines = {int(r["PID"]): str(r.get("Args") or "") for r in commands}
     procs = {int(r["PID"]): {"pid": int(r["PID"]), "parent": int(r["PPID"]), "name": str(r["ImageFileName"]),
                              "start": when(r["CreateTime"]), "command": lines.get(int(r["PID"]), "")} for r in processes}
@@ -56,6 +64,10 @@ def build(fibers, processes, commands, runs):
         chain = ancestors(pid, procs)
         links = [(l, c) for c in run_commands(runs) for l in [link(c, chain)] if l]
         links.sort(key=lambda x: ("STRONG", "MEDIUM", "WEAK").index(x[0][0]))
+        if not links and image:
+            for parent, p in zip(chain, chain[1:]):
+                if parent["name"].lower() == "explorer.exe" and leftover(image, p):
+                    links = [(("MEDIUM", p, "same text with the Run box's own ending, found outside the registry; time unknown"), (p["command"], None, False))]
         cases.append({"chain": chain, "paste": links[0] if links else None, "fibers": [f for f in fibers if int(f["PID"]) == pid and f["Suspicious"]]})
     return cases
 
@@ -67,11 +79,15 @@ def tell(case):
     chain = case["chain"]
     if case["paste"]:
         (strength, p, why), (text, changed, _) = case["paste"]
-        step("A command was entered in the Windows Run box (Win+R)", f"command:  {text}", f"evidence: RunMRU registry key, last changed {changed}", f"link:     {strength} ({why})")
+        step("A command was entered in the Windows Run box (Win+R)", f"command:  {text}", f"evidence: RunMRU registry key, last changed {changed}" if changed else "evidence: a leftover copy of the Run box record in RAM", f"link:     {strength} ({why})")
         chain = chain[next(i for i, x in enumerate(chain) if x["pid"] == p["pid"]):]
     else:
         out.append("No matching Win+R command was found. It may have started another way, or the record is not in RAM.")
-        chain = chain[-2:]
+        start = next((i for i, p in enumerate(chain) if p["name"].lower() == "explorer.exe"), None)
+        if start is not None and chain[start + 1:]:
+            out.append(f"{chain[start + 1]['name']} was started by the desktop (explorer.exe), which fits Win+R, a shortcut or a double-click.")
+            chain = chain[start + 1:]
+        else: chain = chain[-2:]
     for p in chain: step(f"{p['name']} started (process {p['pid']}, parent {p['parent']})", f"time:     {p['start']}", f"command:  {p['command'] or 'not in RAM'}")
     for f in case["fibers"]:
         step("Code with no file behind it was found in a fiber", f"fiber:    {int(f['Fiber']):#x}, {f['State']}", f"code:     {int(f['Code']):#x} in region {int(f['Region']):#x}", f"evidence: {f['Evidence']} ({f['Recovery']})")
@@ -88,7 +104,7 @@ def vol(args, plugin, *extra):
 def main():
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0]); a.add_argument("image"); a.add_argument("--json"); a.add_argument("--vol", default="vol"); args = a.parse_args()
     fibers = vol(args, "fiberx.FiberX", "--suspicious", "--orphans")
-    cases = build(fibers, vol(args, "windows.pslist"), vol(args, "windows.cmdline"), vol(args, "windows.registry.printkey", "--key", RUN_KEY)) if fibers else []
+    cases = build(fibers, vol(args, "windows.pslist"), vol(args, "windows.cmdline"), vol(args, "windows.registry.printkey", "--key", RUN_KEY), args.image) if fibers else []
     if not cases: print("No fibers leading to code without a file were found.")
     for i, c in enumerate(cases, 1): print(f"=== Case {i}: {c['chain'][-1]['name'] if c['chain'] else 'unknown process'} ===\n{tell(c)}\n")
     if args.json:

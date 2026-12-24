@@ -83,7 +83,10 @@ than its child because Windows reuses process numbers.
 | Link | Meaning |
 |---|---|
 | `STRONG` | Same text, within 15 seconds, and started by the desktop |
-| `MEDIUM` | Same text |
+| `MEDIUM` | Same text, but the time does not match or is unknown |
 | `WEAK` | Same moment and started by the desktop, but different text |
+
+If the registry record is not in RAM, the tool searches the whole image for a leftover copy. Windows ends each Win+R entry
+with `\1`, which separates that record from an ordinary command line. If nothing is found, the report says so.
 
 It cannot tell who typed or pasted a command.

@@ -44,7 +44,7 @@ No rows means no flagged fibers were found in programs that currently use fibers
 ## Case report
 `case_report.py` follows a flagged fiber back to the command that started it. It joins `printkey` (commands entered in
 Win+R), `pslist`, `cmdline` and Fiber-X. The link is **STRONG** (same text, same moment, started by the desktop),
-**MEDIUM** (same text) or **WEAK** (same moment only). It cannot tell who typed or pasted a command.
+**MEDIUM** (same text, time different or unknown) or **WEAK** (same moment only). It cannot tell who typed or pasted a command.
 
 ## Check it yourself
 The [validation guide](../sample/VALIDATION.md) has the sample images and the answers to expect:

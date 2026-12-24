@@ -22,4 +22,13 @@ assert strength(cmd="calc something else", change="2026-12-24T18:00:00+00:00") i
 assert strength(cmd="calc something else", parent=99) is None, "not started by the desktop"
 f, p, l, r = data(); p[1]["CreateTime"] = T % 9
 assert [x["name"] for x in c.build(f, p, l, r)[0]["chain"]] == ["verify.exe"], "a parent cannot be younger than its child"
+import os, tempfile
+with tempfile.TemporaryDirectory() as d:
+    img = os.path.join(d, "ram"); f, p, l, _ = data(); tail = l[0]["Args"].split('" ', 1)[1]
+    open(img, "wb").write(b"\0" * 5000 + tail.encode("utf-16-le") + b"\0" * 5000)
+    lost = c.build(f, p, l, [], img)[0]
+    assert lost["paste"] is None and "started by the desktop" in c.tell(lost), "a plain command line is not a Run box record"
+    open(img, "ab").write((tail + "\\1").encode("utf-16-le") + b"\0" * 99)
+    found = c.build(f, p, l, [], img)[0]
+    assert found["paste"][0][0] == "MEDIUM" and "leftover copy" in c.tell(found)
 print("case report tests passed")

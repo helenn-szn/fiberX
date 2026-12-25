@@ -54,4 +54,14 @@ assert f.find_unbacked_frame(m, 0x50000800, 0x50001000) == CODE
 assert f.find_unbacked_frame(m, 0x50000908, 0x50001000) is None, "ignores stack below the start"
 struct.pack_into("<Q", page, 0x900, CODE + 1); m.pages = {0x50000000: bytes(page)}
 assert f.find_unbacked_frame(m, 0x50000800, 0x50001000) is None, "needs a real return address"
+# The flag and the pointer are on different pages, so either can be junk in an image of a running computer
+yes, no = b"\x04\x00", b"\x20\x04"; live = got[a]; there = lambda x, n: live if x == a else None
+assert f.current_fiber(yes, a, 0x50001000, there) == (a, live)
+assert f.current_fiber(yes, 0x1E00, 0x50001000, there) == (0, None), "an ordinary thread, seen on a real Windows 11 laptop"
+assert f.current_fiber(yes, 0, 0x50001000, there) == (0, None), "converted back to a thread"
+assert f.current_fiber(no, a, 0x50001000, there) == (a, live) and f.current_fiber(None, a, 0x50001000, there) == (a, live), "junk or missing flag"
+assert f.current_fiber(yes, HEAP, 0x50001000, there) == (HEAP, None), "a fiber whose page is not in RAM"
+assert f.current_fiber(no, HEAP, 0x50001000, there) == (0, None) == f.current_fiber(None, HEAP, 0x50001000, there)
+assert f.current_fiber(no, HEAP, 0x50001000, lambda x, n: b"\xAB" * n) == (0, None), "a pointer to something else"
+assert f.current_fiber(no, a, 0x70001000, there) == (0, None), "no flag and another stack"
 print("all synthetic tests passed")

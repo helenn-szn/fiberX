@@ -29,6 +29,10 @@ that it still holds on Windows 10 22H2, Windows 11, and Windows Server 2022 and 
 ### Active fibers
 These are easy. We read each thread's TEB, and if `HasFiberData` is set, `NtTib.FiberData` is the active fiber.
 
+The flag and the pointer sit on different memory pages. If the computer was running while its RAM was copied, one of them can
+be junk. An ordinary thread holds `0x1E00` where the pointer would be, so that value is never taken as a fiber. If the flag is
+missing but the pointer leads to a fiber with the same stack as the thread, we still count it.
+
 ### Paused and never-started fibers
 Each fiber stores `cookie = secret ^ StackBase ^ address of the fiber`. The secret is the same for the whole process, so
 one active fiber reveals it. Fiber-X then searches memory with no file for blocks shaped like a fiber and keeps only

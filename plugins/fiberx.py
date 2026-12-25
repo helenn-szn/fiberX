@@ -69,6 +69,20 @@ def candidates(buf: bytes, start: int) -> Iterator[Tuple[int, bytes]]:
             pos = buf.find(flags, pos + 1)
 
 
+def current_fiber(flags: Optional[bytes], addr: int, stack_base: int, read) -> Tuple[int, Optional[bytes]]:
+    """(address, contents or None) of the fiber a thread is running, or (0, None) if it is not a fiber.
+    The HasFiberData flag and the pointer are on different pages of the TEB, so in an image of a running
+    computer one can be right and the other junk. An ordinary thread holds 0x1E00 instead of a pointer. Without the flag, the fiber must have the same stack as the thread."""
+    if not 0x10000 <= addr < USER_MAX:
+        return 0, None
+    raw = read(addr, SIZE)
+    if raw and not plausible(raw, active=True):
+        raw = None
+    if flags and struct.unpack("<H", flags)[0] & HAS_FIBER or raw and q(raw, O_BASE) == stack_base:
+        return addr, raw
+    return 0, None
+
+
 def return_slot(code: bytes) -> Optional[int]:
     """Follow a function ending (add rsp / pop / ret) and return how far up the stack the
     return address is. None if the bytes are anything else."""
@@ -361,7 +375,7 @@ class FiberX(interfaces.plugins.PluginInterface):
     """Recovers Windows fibers and flags those that lead to code with no file behind it."""
 
     _required_framework_version = (2, 4, 0)
-    _version = (1, 3, 0)
+    _version = (1, 3, 1)
 
     @classmethod
     def get_requirements(cls):
@@ -408,19 +422,16 @@ class FiberX(interfaces.plugins.PluginInterface):
             if not teb:
                 continue
             flags, data = memory.read(teb + TEB_SAMEFLAGS, 2), memory.read(teb + TEB_STACK, 0x30)
-            if not flags or not data:
+            if not data:
                 vollog.info(f"TEB of thread {tid} is not in RAM")
                 continue
             if q(data, TEB_SELF - TEB_STACK) != teb:  # a healthy TEB holds its own address
                 vollog.warning(f"TEB {teb:#x} of thread {tid} holds {q(data, TEB_SELF - TEB_STACK):#x} instead of its own address, thread skipped"
                                f" (exit time {t.get_exit_time()}, page entry {page_entry(memory.layer, teb):#x})")
                 continue
-            if not struct.unpack("<H", flags)[0] & HAS_FIBER:
-                continue
-            addr = q(data, TEB_FIBERDATA - TEB_STACK)
+            addr, raw = current_fiber(flags, q(data, TEB_FIBERDATA - TEB_STACK), q(data, 0), memory.read)
             if not addr:
                 continue
-            raw = memory.read(addr, SIZE)
             try:  # live limits come from the TEB; the fiber object's copy is old
                 trap = t.Tcb.TrapFrame.dereference()
                 regs = [None] * 16
@@ -428,7 +439,7 @@ class FiberX(interfaces.plugins.PluginInterface):
                 live = (int(trap.Rip), regs, q(data, 0), q(data, 8))
             except (exceptions.InvalidAddressException, AttributeError):
                 live = (0, [None] * 4 + [0], 0, 0)
-            found[addr] = (tid, raw if raw and plausible(raw, active=True) else None, live)
+            found[addr] = (tid, raw, live)
         return found
 
     @staticmethod

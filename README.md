@@ -41,6 +41,14 @@ We also keep Windows SmartScreen and Edge busy while taking memory snapshots, be
 fibers. In 48 snapshots with 5,038 fiber records, nothing was flagged.
 An earlier version of Fiber-X raised a false alarm there. [Technical details](docs/TECHNICAL_DETAILS.md#deleted-fibers) explains the cause and the fix.
 
+## Try it on our samples
+[Download `windows-11-demo.elf.zst`](https://github.com/helenn-szn/fiberX/releases/tag/samples-v1) (1.6 GB, no sign-in needed), then:
+```bash
+zstd -d windows-11-demo.elf.zst
+vol -p plugins -f windows-11-demo.elf fiberx.FiberX --suspicious --orphans
+```
+You should see six flagged fibers. The page also has clean and ClickFix samples for Windows 10 and Windows 11.
+
 ## Installation
 
 ### Prerequisites

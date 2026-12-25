@@ -47,9 +47,10 @@ Win+R), `pslist`, `cmdline` and Fiber-X. The link is **STRONG** (same text, same
 **MEDIUM** (same text, time different or unknown) or **WEAK** (same moment only). It cannot tell who typed or pasted a command.
 
 ## Check it yourself
-The [validation guide](../sample/VALIDATION.md) has the sample images and the answers to expect:
+The [validation guide](../sample/VALIDATION.md) has the answers to expect. [Download the samples](https://github.com/helenn-szn/fiberX/releases/tag/samples-v1), then:
 ```
-zstd -d demo.elf.zst
+zstd -d windows-11-demo.elf.zst -o demo.elf
+zstd -d windows-11-clickfix.elf.zst -o clickfix.elf
 vol -p plugins -f demo.elf fiberx.FiberX --suspicious --orphans
 python case_report.py clickfix.elf
 ```

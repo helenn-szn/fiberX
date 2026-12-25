@@ -22,7 +22,18 @@ machine was **frozen** while its RAM was copied, so nothing could change halfway
 | 11 | `clickfix.elf` | 1.61 GB | `824361514a723a3a3a05f08155e2c72e44fb681a47e0bdd6a43c84bdb7bc8092` |
 | 11 | `demo.elf` | 1.60 GB | `f80a1777fc7183bc8fa9276920e8f0880af597ea3f09249a1cd86c632c9372af` |
 
-The images are attached to [this test run](https://github.com/helenn-szn/fiberX/actions/runs/51708115610) (GitHub sign-in needed). Unpack them with `zstd -d demo.elf.zst`.
+**[Download the samples](https://github.com/helenn-szn/fiberX/releases/tag/samples-v1)** (no sign-in needed). Files are named `windows-10-demo.elf.zst`, `windows-11-demo.elf.zst`
+and so on. They were made by [this test run](https://github.com/helenn-szn/fiberX/actions/runs/51708115610) with Volatility 3
+2.29.0, which can be installed like this:
+```bash
+pip install "volatility3 @ git+https://github.com/volatilityfoundation/volatility3@d65e75a24caed84751a27a2e18c6917b2ea7e09d"
+```
+Unpack a sample (about 4 GB each) and give it the short name used below:
+```bash
+zstd -d windows-11-demo.elf.zst -o demo.elf
+zstd -d windows-11-clean.elf.zst -o clean.elf
+zstd -d windows-11-clickfix.elf.zst -o clickfix.elf
+```
 
 ## Ground truth
 

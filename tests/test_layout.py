@@ -28,7 +28,7 @@ assert f.resume_address(got[a], read) == (f.SWITCHED_OUT, CODE, 0x50000E38)
 assert f.resume_address(got[HEAP+0x1230], read) == (f.NEVER_RUN, CODE-14, 0)
 for code, up in (("c3", 0), ("4883c428c3", 0x28), ("4881c400010000c3", 0x100), ("4883c4205b5f415ec3", 0x38),
                  ("4889c8c3", None), ("4883c4", None)): assert f.return_slot(bytes.fromhex(code)) == up, code
-assert f.resume_address(got[a], lambda x, n: b"\x90" * n)[:2] == (f.UNKNOWN, None), "never guesses"
+assert f.resume_address(got[a], lambda x, n: read(x, n) if x == 0x50000E00 else b"\x90" * n) == (f.UNKNOWN, None, 0x50000E08), "never guesses"
 assert f.after_call(CODE, read)
 reused = dict(mem); reused[(0x50000E00, 8)] = struct.pack("<Q", 0x1DCF9CA0D52)
 assert f.resume_address(got[a], lambda x, n: reused.get((x, n))) == (f.STALE, None, 0), "a deleted fiber is not followed"

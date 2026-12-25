@@ -22,7 +22,7 @@ kernel's thread list stays exactly the same.
 | Fiber | `0x520` | Cookie | Proves the fiber belongs to this process |
 
 We didn't work this layout out ourselves. It comes from public research on Windows 10 build 19044, and our tests showed
-that it still holds on Windows 10 22H2, Windows 11, and Windows Server 2022 and 2025.
+that it still holds on Windows 10 22H2, Windows 11, and Windows Server 2016 to 2025.
 
 ## Finding fibers
 
@@ -47,13 +47,16 @@ also tells you that the cookie couldn't be checked.
 
 | State | How the code address is found |
 |---|---|
-| `SWITCHED_OUT` | The saved RIP is the last part of `SwitchToFiber`, not the caller. Fiber-X follows that ending (`add rsp, 28h; ret`) to the real return address |
+| `SWITCHED_OUT` | On newer Windows, the saved RIP is the last part of `SwitchToFiber`, not the caller. Fiber-X follows that ending (`add rsp, 28h; ret`) to the real return address. On Server 2016 and 2019, the saved RIP is the caller itself |
 | `NEVER_RUN` | The saved RIP is zero, and the start address is in RCX |
 | `ACTIVE` | The saved registers are old. The live stack is followed from the trap frame up to the TEB's StackBase |
 | `STALE` | The fiber was deleted, so nothing is followed. See below |
 | `UNKNOWN` | The saved stack is not in RAM, or the saved RIP does not lead to a recognised ending. Fiber-X says which |
 
-This matters because the saved RIP normally points into a Windows DLL. If we stopped there, every paused fiber would look
+If the saved RIP already points into memory with no file, Fiber-X takes it as it is. Otherwise hidden code could pass itself
+off as the ending of `SwitchToFiber`.
+
+This matters because on newer Windows the saved RIP points into a Windows DLL. If we stopped there, every paused fiber would look
 clean.
 
 ### Deleted fibers

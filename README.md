@@ -67,8 +67,18 @@ to trick the plugin into a false alarm.
 | `windows.malware.malfind` | 1 of 6 | 0 |
 | `windows.malware.suspicious_threads` | 0 of 6 | 0 |
 
-We got the same result on Windows 10 and Windows 11. Each test program also asks Windows for the right answers while it
+Fiber-X got the same result on eight versions of Windows, from Server 2016 to Windows 11 26H2. Each test program also asks Windows for the right answers while it
 runs, so we were never marking our own homework.
+
+We also tried seven more of Volatility's own checks on our Windows 10 and Windows 11 samples: `hollowprocesses`,
+`processghosting`, `pebmasquerade`, `direct_system_calls`, `indirect_system_calls`, `suspended_threads` and `ldrmodules`.
+None of them pointed at the six programs. That isn't a fault in those plugins. Each one looks for a different trick, and
+none of them was written to look at fibers.
+
+### When to use Fiber-X, and when not to
+- **Start with `malfind` and `suspicious_threads`** if you're looking for injected code in general.
+- **Add Fiber-X** when those come back clean but you still don't trust a program, or when a report mentions fibers.
+- **Use `case_report.py`** when you have a flagged fiber and want to know what started the program.
 
 ## Try it on our samples
 [Download `windows-11-demo.elf.zst`](https://github.com/helenn-szn/fiberX/releases/tag/samples-v1) (1.6 GB, no sign-in needed), then:
@@ -186,12 +196,22 @@ The offsets and the reasoning are in the [technical details](docs/TECHNICAL_DETA
 
 | What we tried | What happened |
 |---|---|
-| Our nine programs on Windows 10 and Windows 11, checked against Windows' own record | All correct |
-| 48 memory snapshots while Edge and SmartScreen were kept busy, 5,038 fiber records in all | 0 flagged |
+| Our nine programs on eight Windows versions, checked against Windows' own record ([run](https://github.com/helenn-szn/fiberX/actions/runs/51815061431)) | All correct |
+| 48 memory snapshots while Edge and SmartScreen were kept busy, 5,370 fiber records in all ([run](https://github.com/helenn-szn/fiberX/actions/runs/51818659158)) | 0 flagged |
+| Windows 10 with Chrome, Firefox, Edge, VS Code, LibreOffice and Java in use, 16 snapshots, 1,658 fiber records | 0 flagged. `malfind` listed 35 to 62 items on each |
+| Our nine programs hidden among those everyday ones, 242 and 236 programs on Windows 10 and 231 on Windows 11 ([Windows 11 run](https://github.com/helenn-szn/fiberX/actions/runs/51802586747)) | 6 of 6 each time, nothing else flagged |
+| A real Windows 11 laptop in ordinary use, 261 programs ([result](sample/real-laptop/result.txt)) | 0 flagged. `malfind` listed 601 items |
 | The stack walk against real function calls in a CPU emulator | 1,256 places checked, all correct |
 | The ClickFix sample on both versions | Pasted command linked to the hidden code |
 
-We freeze the virtual machine before copying its RAM, so nothing moves while we're copying. The whole thing, Windows
+| Windows version | Build | Hidden code found | False alarms |
+|---|---|---|---|
+| Windows 10 21H2 (LTSC) and 22H2 | 19044, 19045 | 6 of 6 | 0 |
+| Windows 11 24H2 (LTSC) and 26H2 | 26100, 26300 | 6 of 6 | 0 |
+| Windows Server 2016 and 2019 | 14393, 17763 | 6 of 6 | 0 |
+| Windows Server 2022 and 2025 | 20348, 26100 | 6 of 6 | 0 |
+
+We freeze each virtual machine before copying its RAM, so nothing moves while we're copying. The whole thing, Windows
 install included, runs by itself in [GitHub Actions](.github/workflows/vm-samples.yml). If you'd like to repeat it, start
 with the [validation guide](sample/VALIDATION.md).
 
@@ -202,7 +222,23 @@ following addresses that had nothing to do with those fibers any more. We could 
 exceptions, but then malware could hide inside SmartScreen. So we fixed the real cause, and
 [wrote down how](docs/TECHNICAL_DETAILS.md#deleted-fibers).
 
-We haven't tried it on live malware, on a computer someone uses every day, or on browsers other than Edge.
+### The gap Server 2019 found for us
+When we tried older versions of Windows, Fiber-X missed three of the six programs on Server 2016 and 2019. Those versions
+save a paused fiber's position in a different way, and we had only handled the newer one. Now it handles both.
+
+### The mistake a real laptop found for us
+All of that was on frozen virtual machines, so we also copied the RAM of a laptop while it was running. Fiber-X listed nine
+fibers that weren't there. It didn't flag any of them, but it was still wrong. Part of each thread's record had changed
+during the copy, and an ordinary thread ended up looking like a fiber. After the fix, the same image gives no rows.
+There was no test program on that laptop, so it shows that Fiber-X stays quiet on a normal computer. It doesn't show
+Fiber-X finding anything there.
+
+### How long it takes
+On our 4 GB samples, a normal search took 19 to 25 seconds, and one with `--orphans` took 42 to 69 seconds. A single
+program with `--pid` took about a second. Busy computers take longer: with 8 GB of RAM and more than 200 programs open,
+`--orphans` took between 4 and 38 minutes. So start without it.
+
+We haven't tried it on live malware.
 
 ## Limitations
 - A flagged fiber is a reason to look closer. It is **not proof of malware**, because browsers, .NET and Java can all
@@ -246,7 +282,7 @@ We haven't tried it on live malware, on a computer someone uses every day, or on
 plugins/fiberx.py     the plugin
 case_report.py        follows a flagged fiber back to the command that started it
 docs/                 usage guide, technical details, images
-sample/               validation guide and real results from Windows 10 and 11
+sample/               validation guide and real results from Windows 10, Windows 11 and a laptop
 tests/                test programs, checks, and the scripts that build the memory samples
 ```
 

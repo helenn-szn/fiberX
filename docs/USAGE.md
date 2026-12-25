@@ -62,5 +62,6 @@ In `demo.elf`, six programs hide code (dormant, running, never, rwx, nested, orp
 | Problem | Try |
 |---|---|
 | "Unable to validate the plugin requirements" | Run `windows.info` first. If it fails too, use Volatility 2.29.0 |
+| It takes very long | Leave out `--orphans`, or check one program with `--pid` |
 | "thread skipped" warnings | The image changed while it was being copied. Freeze the machine first if you can |
 | It finds nothing, but you're sure something is there | Add `--orphans` |

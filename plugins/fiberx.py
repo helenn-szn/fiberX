@@ -5,7 +5,7 @@ that started normally can switch to a fiber running code that belongs to no file
 Fiber-X reports evidence to investigate. A flagged fiber is not proof of malware.
 
 x64 only. Fiber layout and cookie rule: Black Hat USA 2023 research by J. Jary (Weetabix),
-checked here against Windows Server 2022 and 2025.
+checked here against Windows Server 2016 to 2025.
 """
 import logging
 import struct

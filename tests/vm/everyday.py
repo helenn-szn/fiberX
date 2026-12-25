@@ -22,13 +22,10 @@ def main():
     with open(os.path.join(oem, "install.bat"), "w", newline="\r\n") as f:
         f.write(bat + "echo ready > %S%\\ready.txt\npowershell -NoProfile -ExecutionPolicy Bypass -File C:\\OEM\\everyday.ps1\n")
     subprocess.run(["x86_64-w64-mingw32-gcc", "-O1", "-o", os.path.join(oem, "fiber_demo.exe"), os.path.join(ROOT, "tests", "fiber_demo.c")], check=True)
-    subprocess.run(["docker", "run", "-d", "--name", "fiberx-vm", "--device=/dev/kvm", "--device=/dev/net/tun", "--cap-add", "NET_ADMIN",
-                    "-e", f"VERSION={args.version}", "-e", "RAM_SIZE=8G", "-e", "CPU_CORES=4", "-e", "DISK_SIZE=50G",
-                    "-e", "MONITOR=unix:/storage/fiberx.sock,server=on,wait=off", "-v", oem + ":/oem", "-v", shared + ":/shared",
-                    "-v", storage + ":/storage", "dockurr/windows"], check=True, capture_output=True)
+    s.start_windows(args.version, "8G", "50G", oem, shared, storage)
     log = os.path.join(shared, "apps.txt")
     try:
-        s.wait_for(os.path.join(shared, "ready.txt"), 75, "Windows to install"); s.wait_for(os.path.join(shared, "busy.txt"), 40, "the programs")
+        s.wait_for(os.path.join(shared, "busy.txt"), 40, "the programs")
     finally:
         if os.path.exists(log):
             with open(log, encoding="utf-8", errors="replace") as f: print(f.read(), flush=True)

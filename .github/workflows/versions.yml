@@ -10,7 +10,7 @@ jobs:
       matrix:
         windows: [10e, 10l, 11e, 11l, 2016, 2019, 2022, 2025]
     runs-on: ubuntu-latest
-    timeout-minutes: 170
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

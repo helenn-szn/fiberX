@@ -479,13 +479,17 @@ class FiberX(interfaces.plugins.PluginInterface):
                 raw = dormant[addr]
                 rsp, base = q(raw, O_RSP), q(raw, O_BASE)
                 state, code, above = resume_address(raw, memory.read)
+                if state == UNKNOWN and not above and not memory.region(rsp):
+                    state, gone = STALE, "its stack was freed"  # DeleteFiber frees the stack
+                else:
+                    gone = "its stack has been used again"
                 if state == STALE:
-                    note = "Left over from a deleted fiber, its stack has been used again"
+                    note = f"Left over from a deleted fiber, {gone}"
                     top = memory.read(rsp, 8)
                     if top and memory.unbacked_code(q(top, 0)):
                         note += "; WARNING: its resume slot points to code with no file behind it"
                 elif state == UNKNOWN:
-                    note = f"Saved RIP {q(raw, O_RIP):#x} could not be followed"
+                    note = f"Saved RIP {q(raw, O_RIP):#x} could not be followed" if above else "Its saved stack is not in RAM"
                 elif code is None:
                     note = "Code address is not in RAM"
                 elif memory.unbacked_code(code):

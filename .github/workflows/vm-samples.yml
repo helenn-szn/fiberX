@@ -12,7 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         windows: [10e, 11e]
-        copy: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 170
     steps:
@@ -39,7 +38,7 @@ jobs:
           cd /mnt/vm/samples && sudo zstd -10 -T0 --rm clean.elf clickfix.elf demo.elf && sudo chown -R "$USER" . && chmod -R u+rw . && ls -la
       - uses: actions/upload-artifact@v5
         with:
-          name: sample-windows-${{ matrix.windows }}-${{ matrix.copy }}
+          name: sample-windows-${{ matrix.windows }}
           path: /mnt/vm/samples/
           compression-level: 0
           if-no-files-found: error

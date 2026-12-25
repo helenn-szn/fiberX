@@ -29,11 +29,11 @@ No rows means no flagged fibers were found in programs that currently use fibers
 ## Reading a row
 | Column | Meaning |
 |---|---|
-| State | `ACTIVE` running, `SWITCHED_OUT` paused, `NEVER_RUN` created only, `UNKNOWN` could not be followed |
+| State | `ACTIVE` running, `SWITCHED_OUT` paused, `NEVER_RUN` created only, `STALE` left over from a deleted fiber, `UNKNOWN` could not be followed |
 | Code | The address the evidence leads to |
 | Protection | What the memory was **created** as. Hidden code often says `PAGE_READWRITE` because it was made executable later |
 | Suspicious | True when the code is executable now and has no file behind it |
-| Recovery | `saved state`: read from the fiber itself. `stack search`: found further up its stack |
+| Recovery | `saved state`: read from the fiber itself. `stack walk`: a function in its call chain returns there. `stack search`: found on its stack, but the call chain could not be followed, so check it more carefully |
 | Evidence | Plain-language reason, with a WARNING if the image looks damaged there |
 
 ## What to do with a flagged fiber

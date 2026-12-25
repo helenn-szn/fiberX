@@ -44,13 +44,31 @@ could not be checked.
 |---|---|
 | `SWITCHED_OUT` | The saved RIP is the last part of `SwitchToFiber`, not the caller. Fiber-X follows that ending (`add rsp, 28h; ret`) to the real return address |
 | `NEVER_RUN` | The saved RIP is zero, and the start address is in RCX |
-| `ACTIVE` | The saved registers are old. The live stack is searched, from the trap frame's RSP up to the TEB's StackBase |
-| `UNKNOWN` | The saved RIP does not lead to a recognised ending. Fiber-X reports this and does not guess |
+| `ACTIVE` | The saved registers are old. The live stack is followed from the trap frame up to the TEB's StackBase |
+| `STALE` | The fiber was deleted, so nothing is followed. See below |
+| `UNKNOWN` | The saved stack is not in RAM, or the saved RIP does not lead to a recognised ending. Fiber-X says which |
 
 Checking only the saved RIP would miss hidden code, because it normally points into a Windows DLL.
 
-If that address belongs to a file, the rest of the stack is searched as well. This finds hidden code that called a normal
-function, which then called `SwitchToFiber`. An address counts only if a CALL instruction comes just before it.
+### Deleted fibers
+`DeleteFiber` frees the fiber object, but its bytes can stay in RAM with a correct cookie. Its stack may already belong
+to something else. Following it would mix two unrelated things and can cause a false alarm.
+
+Windows resumes a paused fiber through the stack slot at its saved RSP, and `SwitchToFiber` leaves that slot equal to
+the saved RIP. If the slot holds anything else, or the stack no longer exists, the fiber cannot be resumed. Fiber-X marks
+it `STALE` and does not flag it. If the slot itself points to code with no file, the evidence carries a WARNING.
+
+### The rest of the stack
+If the code address belongs to a file, the functions that called it are checked too. This finds hidden code that called
+a normal function, which then called `SwitchToFiber`.
+
+1. **Stack walk.** Every x64 program carries tables that say how to undo each function. Fiber-X reads them from memory
+   and follows the real call chain, as Windows does. An old address that no function returns to is not flagged, but it
+   is mentioned in the evidence.
+2. **Stack search.** If those tables are not in RAM, Fiber-X searches the stack for addresses in executable memory with
+   no file. An address counts only if a CALL instruction comes just before it. This is weaker, so the Recovery column says so.
+
+`tests/test_unwind.py` runs compiled Windows code in a CPU emulator and compares the walk with the calls that really happened.
 
 ## Deciding what to flag
 A fiber is flagged when its code address is:

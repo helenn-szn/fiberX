@@ -21,6 +21,7 @@ fiber will *continue*.
 | The address where each fiber continues | Does that code belong to a file? |
 | The hidden code (`--code`, `--dump`) | What does it do? |
 | Fibers left behind by a thread (`--orphans`) | Was something hidden here earlier? |
+| Records of deleted fibers (`STALE`) | Did this program use fibers before? |
 | The command that started the program (`case_report.py`) | How did it begin? |
 
 ## Results
@@ -35,6 +36,9 @@ Six of our nine harmless test programs hide code in different ways. The other th
 
 The result is the same on Windows 10 and Windows 11, and every answer is compared with what Windows itself recorded.
 See [Validation](sample/VALIDATION.md) to repeat it.
+
+We also keep Windows SmartScreen and Edge busy while taking memory snapshots, because they create and delete many
+fibers. An earlier version of Fiber-X raised a false alarm there. [Technical details](docs/TECHNICAL_DETAILS.md#deleted-fibers) explains the cause and the fix.
 
 ## Installation
 

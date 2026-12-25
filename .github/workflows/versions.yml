@@ -1,6 +1,8 @@
 name: more Windows versions
 on:
   workflow_dispatch:
+  push:
+    branches: [more-tests]
 permissions:
   contents: read
 jobs:
@@ -8,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        windows: [10l, 11l, 2016, 2019, 2022, 2025]
+        windows: [10e, 10l, 11e, 11l, 2016, 2019, 2022, 2025]
     runs-on: ubuntu-latest
     timeout-minutes: 170
     steps:

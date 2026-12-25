@@ -6,7 +6,7 @@ def t(m, pid):
              stub_return=0x900E, live_return=0, test_saved_rip=0x7FF0, rip_bytes="4883c428c3", extra=[])
     if m == "running": d.update(current_fiber=0x2000, live_return=0x900E, test_saved_rip=0)
     if m == "never": d["test_saved_rip"] = 0
-    if m == "orphan": d.update(main_fiber=0, same_teb_flags=0)
+    if m == "orphan": d.update(main_fiber=0, same_teb_flags=0, deleted_fiber=0x5000)
     if m == "many": d["extra"] = [0x3000, 0x4000]
     return d
 truth = {m: t(m, 100*(i+1)) for i, m in enumerate(x.MODES)}
@@ -32,6 +32,10 @@ for i, r in enumerate(good):
     if r["Suspicious"]:
         for k in ("Code", "Region", "Recovery"):
             b = copy.deepcopy(good); b[i][k] = 1; reject(b, (i, k))
+left = row("orphan", 0x5000, "STALE")            # a deleted fiber's record may still be there, but only as a leftover
+assert x.check_rows(truth, good + [left]) == []
+reject(good + [dict(left, State="SWITCHED_OUT")], "a deleted fiber shown as paused")
+reject(good + [dict(left, Suspicious=True)], "a deleted fiber flagged")
 for m, k, v in (("running","live_return",0),("never","test_saved_rip",1),("dormant","test_saved_rip",0),("benign","same_teb_flags",0),
                 ("orphan","same_teb_flags",4),("running","current_fiber",0x1000)):
     b = copy.deepcopy(truth); b[m][k] = v

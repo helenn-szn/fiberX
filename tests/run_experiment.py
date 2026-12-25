@@ -42,6 +42,8 @@ def check_rows(truth, rows):
         mine = {num(r["Fiber"]): r for r in rows if num(r["PID"]) == t["pid"]}
         extra = set(t.get("extra", []))
         real = {t["main_fiber"], t["test_fiber"]} - {0} | extra
+        gone = mine.pop(t.get("deleted_fiber"), None)  # its record may still be in RAM, but only as a leftover
+        if gone and (gone["State"] != "STALE" or gone["Suspicious"]): bad.append(f"{m}: deleted fiber shown as {gone['State']}, flagged={gone['Suspicious']}")
         if set(mine) - real: bad.append(f"{m}: reported fibers that do not exist: {[hex(x) for x in set(mine) - real]}")
         if real - set(mine): bad.append(f"{m}: missed {len(real - set(mine))} of {len(real)} fibers: {[hex(x) for x in sorted(real - set(mine))[:4]]}")
         for a in set(mine) & real - {t["test_fiber"]}:

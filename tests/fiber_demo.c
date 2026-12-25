@@ -22,6 +22,7 @@ static const char *modes[] = {"dormant","running","never","benign","rwx","nested
 static Params P;
 static const char *mode, *out;
 static unsigned char *code, *mainF, *testF, *teb;
+static void *deletedF;                                 /* orphan: the main fiber, freed by ConvertFiberToThread */
 static void *extra[20]; static int extras;
 static HANDLE mainThread; static DWORD mainTid;
 static volatile LONG ready;
@@ -51,9 +52,9 @@ static DWORD WINAPI monitor(LPVOID x){
     if(!(f=fopen(tmp,"w"))) ExitProcess(12);
     fprintf(f,"{\"mode\":\"%s\",\"pid\":%lu,\"tid\":%lu,\"same_teb_flags\":%u,\"current_fiber\":%llu,"
       "\"main_fiber\":%llu,\"test_fiber\":%llu,\"code\":%llu,\"stub_return\":%llu,\"live_return\":%llu,\"live_rsp\":%llu,"
-      "\"test_saved_rip\":%llu,\"switch_to_fiber\":%llu,\"extra\":[",
+      "\"test_saved_rip\":%llu,\"switch_to_fiber\":%llu,\"deleted_fiber\":%llu,\"extra\":[",
       mode,GetCurrentProcessId(),mainTid,flags,N(cur),N(mainF),N(testF),N(code),N(code)+STUB_RETURN,
-      (unsigned long long)live,(unsigned long long)c.Rsp,(unsigned long long)rip,N(SwitchToFiber));
+      (unsigned long long)live,(unsigned long long)c.Rsp,(unsigned long long)rip,N(SwitchToFiber),N(deletedF));
     for(i=0;i<extras;i++) fprintf(f,"%s%llu",i?",":"",N(extra[i]));
     fprintf(f,"],\"rip_bytes\":\""); hex(f,tail,sizeof tail);
     fprintf(f,"\",\"saved_stack\":\""); hex(f,stk,sizeof stk);
@@ -97,7 +98,7 @@ int main(int c, char **v){
     if(!testF) return 8;
     if(is("running")) InterlockedExchange(&ready,1);
     if(!is("never")) SwitchToFiber(testF);                 /* running: stays there; others: returns */
-    if(is("orphan")){ if(!ConvertFiberToThread()) return 9; mainF=NULL; }
+    if(is("orphan")){ deletedF=mainF; if(!ConvertFiberToThread()) return 9; mainF=NULL; }
     InterlockedExchange(&ready,1);
     Sleep(INFINITE); return 0;
 }

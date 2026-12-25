@@ -1,8 +1,6 @@
 name: comparison and speed
 on:
   workflow_dispatch:
-  push:
-    branches: [more-tests]
 permissions:
   contents: read
 jobs:

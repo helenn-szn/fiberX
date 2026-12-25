@@ -90,11 +90,12 @@ def return_slot(code: bytes) -> Optional[int]:
     return None
 
 
-def resume_address(raw: bytes, read) -> Tuple[str, Optional[int], int]:
+def resume_address(raw: bytes, read, no_file=lambda a: False) -> Tuple[str, Optional[int], int]:
     """(state, code address, stack position to continue from) for a fiber that is not running.
-    SwitchToFiber saves RIP as its own ending and leaves RSP pointing at that same address,
-    so the ending really runs from RSP + 8 and returns to the caller. Windows resumes a fiber
-    through that stack slot. If it holds anything else the fiber cannot be resumed there: it was
+    RSP is left pointing at a copy of RIP, and Windows resumes the fiber through that stack slot,
+    so it continues at RIP with the stack at RSP + 8. On newer Windows RIP is the ending of
+    SwitchToFiber, which then returns to the caller. On older Windows (seen on Server 2019) RIP
+    is the caller itself. If the slot holds anything else the fiber cannot be resumed there: it was
     deleted, and its old record is still in RAM while its stack has been used again."""
     rip, rsp = q(raw, O_RIP), q(raw, O_RSP)
     if rip == 0:
@@ -105,7 +106,9 @@ def resume_address(raw: bytes, read) -> Tuple[str, Optional[int], int]:
     if q(top, 0) != rip:
         return STALE, None, 0
     code = read(rip, 32) or read(rip, 8)
-    up = return_slot(code) if code else None
+    up = return_slot(code) if code and not no_file(rip) else None
+    if up is None and (no_file(rip) or code and after_call(rip, read)):
+        return SWITCHED_OUT, rip, rsp + 8
     if up is None:
         return UNKNOWN, None, rsp + 8
     up += 8
@@ -213,6 +216,10 @@ class ProcessMemory:
             shared = self.shared_entry(addr)
             own = entry_executable(shared) if shared is not None else None
         return own
+
+    def no_file(self, addr: int) -> bool:
+        r = self.region(addr)
+        return bool(r and not r.file)
 
     def unbacked_code(self, addr: int) -> bool:
         """Executable right now, and no file behind it."""
@@ -354,7 +361,7 @@ class FiberX(interfaces.plugins.PluginInterface):
     """Recovers Windows fibers and flags those that lead to code with no file behind it."""
 
     _required_framework_version = (2, 4, 0)
-    _version = (1, 2, 0)
+    _version = (1, 3, 0)
 
     @classmethod
     def get_requirements(cls):
@@ -478,7 +485,7 @@ class FiberX(interfaces.plugins.PluginInterface):
             else:
                 raw = dormant[addr]
                 rsp, base = q(raw, O_RSP), q(raw, O_BASE)
-                state, code, above = resume_address(raw, memory.read)
+                state, code, above = resume_address(raw, memory.read, memory.no_file)
                 if state == UNKNOWN and not above and not memory.region(rsp):
                     state, gone = STALE, "its stack was freed"  # DeleteFiber frees the stack
                 else:

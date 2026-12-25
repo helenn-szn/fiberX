@@ -1,4 +1,4 @@
-name: prepare sample release (draft)
+name: publish sample release
 on:
   push:
     branches: [sample-release]
@@ -13,46 +13,18 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
-        with:
-          run-id: 51708115610
-          github-token: ${{ github.token }}
-          path: /tmp/in
-      - name: Check every image against the validation guide
+      - name: Publish the checked draft
         run: |
           set -euo pipefail
-          df -h /tmp | tail -1; mkdir /tmp/out
-          for w in 10 11; do for s in clean clickfix demo; do
-            f=/tmp/in/sample-windows-${w}e/$s.elf.zst
-            want=$(grep -F "| $w | \`$s.elf\` |" sample/VALIDATION.md | grep -oE '[0-9a-f]{64}')
-            got=$(zstd -dc "$f" | sha256sum | cut -d' ' -f1)
-            [ "$want" = "$got" ] || { echo "MISMATCH $w $s"; exit 1; }
-            echo "MATCH windows-$w $s"
-            mv "$f" "/tmp/out/windows-$w-$s.elf.zst"
-          done; done
-          cd /tmp/out && sha256sum *.zst | tee SHA256SUMS.txt && ls -l
-      - name: Upload to a draft release
+          test "$(gh release view samples-v1 --json assets --jq '[.assets[]|select(.state=="uploaded")]|length')" = 7
+          gh release edit samples-v1 --draft=false --latest
+          gh release view samples-v1 --json isDraft,url,tagName,targetCommitish
+      - name: Download as a stranger and check
         run: |
           set -euo pipefail
-          cat > /tmp/notes.md <<'N'
-          Memory samples for Fiber-X, made on clean Windows 10 and Windows 11 evaluation virtual machines that were frozen while their RAM was copied. They hold no personal data. The test programs are harmless.
-
-          **Quick start:** download `windows-11-demo.elf.zst`, then:
-          ```bash
-          zstd -d windows-11-demo.elf.zst
-          vol -p plugins -f windows-11-demo.elf fiberx.FiberX --suspicious --orphans
-          ```
-          Expected: six flagged fibers. Each image unpacks to about 4 GB and needs Volatility 3 2.29.0 or a later development version.
-
-          | File | Contents |
-          |---|---|
-          | `clean` | Normal programs only. Nothing should be flagged |
-          | `clickfix` | A harmless command pasted into Win+R, as in a ClickFix scam |
-          | `demo` | Nine harmless test programs, six of which hide code |
-
-          `SHA256SUMS.txt` covers the compressed files. The [validation guide](https://github.com/helenn-szn/fiberX/blob/main/sample/VALIDATION.md) has the unpacked checksums, ground truth and full expected output.
-          N
-          gh release create samples-v1 --draft --target "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" --title "Memory samples for Windows 10 and 11" --notes-file /tmp/notes.md
-          for f in /tmp/out/*; do gh release upload samples-v1 "$f"; done
-          gh release view samples-v1 --json isDraft,assets --jq '.isDraft, (.assets[]|[.name,.size,.state]|@tsv)'
+          B=https://github.com/${{ github.repository }}/releases/download/samples-v1
+          env -u GH_TOKEN curl -fsSL -o S.txt $B/SHA256SUMS.txt
+          for f in $(awk '{print $2}' S.txt); do
+            got=$(env -u GH_TOKEN curl -fsSL --retry 5 $B/$f | sha256sum | cut -d' ' -f1)
+            grep -q "^$got  $f$" S.txt && echo "PUBLIC OK $f" || { echo "BAD $f"; exit 1; }
+          done

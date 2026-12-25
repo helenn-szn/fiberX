@@ -13,7 +13,7 @@ PLUGINS = {  # plugin: which of its rows count as a finding (these list only sus
 
 def vol(image, plugin, *options):
     start, before = time.time(), resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-    p = subprocess.run(["vol", "-q", "-r", "json", "-p", os.path.join(ROOT, "plugins"), "-f", image, plugin, *options], capture_output=True, text=True)
+    p = subprocess.run(["vol", "-q", "-r", "json", "-p", os.path.join(ROOT, "plugins"), "-f", image, plugin, *options], capture_output=True, text=True, timeout=1200)
     return p, time.time() - start, max(before, resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
 
 def main():

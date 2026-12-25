@@ -28,7 +28,7 @@ jobs:
       - name: Install everyday programs, keep them busy and check them
         run: |
           sudo mkdir -p /mnt/vm && sudo chown "$USER" /mnt/vm
-          sudo -E env "PATH=$PATH" python tests/vm/everyday.py ${{ matrix.windows }} /mnt/vm
+          sudo -E env "PATH=$PATH" python tests/vm/everyday.py ${{ matrix.windows }} /mnt/vm --snapshots 4
       - name: Show the machine's own log
         if: failure()
         run: docker logs --tail 40 fiberx-vm; ls -la /mnt/vm/* | head -40; df -h /mnt

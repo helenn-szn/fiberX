@@ -15,14 +15,11 @@ Get-File 'https://update.code.visualstudio.com/latest/win32-x64/stable' vscode.e
 Get-File 'https://api.adoptium.net/v3/installer/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse?project=jdk' java.msi
 $v = [regex]::Matches((& curl.exe -fsSL https://download.documentfoundation.org/libreoffice/stable/), 'href="(\d+\.\d+\.\d+)/"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Last 1
 Get-File "https://download.documentfoundation.org/libreoffice/stable/$v/win/x86_64/LibreOffice_${v}_Win_x86-64.msi" office.msi
-$tag = (& curl.exe -sIL -o NUL -w '%{url_effective}' https://github.com/PowerShell/PowerShell/releases/latest).Split('/')[-1]
-Get-File "https://github.com/PowerShell/PowerShell/releases/download/$tag/PowerShell-$($tag.TrimStart('v'))-win-x64.msi" pwsh.msi
 Install Chrome chrome.msi ''
 Install Firefox firefox.exe '/S'
 Install VSCode vscode.exe '/VERYSILENT /NORESTART /MERGETASKS=!runcode'
 Install Java java.msi 'ADDLOCAL=FeatureMain,FeatureEnvironment'
 Install LibreOffice office.msi ''
-Install PowerShell7 pwsh.msi ''
 
 $pf = $env:ProgramFiles
 $code = @("$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe", "$pf\Microsoft VS Code\Code.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -32,7 +29,6 @@ Set-Content "$d\Busy.java" 'import java.util.*; public class Busy { public stati
 Set-Content "$d\busy.ps1" 'Add-Type -TypeDefinition "public class Sum { public static double Run() { double s = 0; for (int i = 1; i < 20000000; i++) s += System.Math.Sqrt(i); return s; } }"; while ($true) { [void][Sum]::Run(); Get-Process | Sort-Object CPU | Out-Null; Start-Sleep -Milliseconds 300 }' -Encoding ascii
 if ($java) { Start-Process $java "$d\Busy.java" -WindowStyle Minimized }
 Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File $d\busy.ps1" -WindowStyle Minimized
-if (Test-Path "$pf\PowerShell\7\pwsh.exe") { Start-Process "$pf\PowerShell\7\pwsh.exe" "-NoProfile -ExecutionPolicy Bypass -File $d\busy.ps1" -WindowStyle Minimized }
 if ($code) { Start-Process $code "--disable-workspace-trust $d" }
 Set-Content "$d\letter.txt" ("A letter. " * 2000); Set-Content "$d\table.csv" ((1..2000 | ForEach-Object { "$_,$($_ * 3)" }) -join "`n")
 if (Test-Path "$pf\LibreOffice\program\soffice.exe") {
@@ -41,8 +37,14 @@ if (Test-Path "$pf\LibreOffice\program\soffice.exe") {
 Start-Process notepad.exe "$d\letter.txt"; Start-Process calc.exe; Start-Process explorer.exe $d
 $pages = 'https://www.wikipedia.org', 'https://www.youtube.com', 'https://www.bbc.com/news', 'https://github.com/volatilityfoundation/volatility3', 'https://www.openstreetmap.org', 'https://en.wikipedia.org/wiki/Computer_forensics', 'https://www.nasa.gov', 'https://developer.mozilla.org'
 $browsers = @("$pf\Google\Chrome\Application\chrome.exe", "$pf\Mozilla Firefox\firefox.exe", "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ }
-$n = 0
+$n = 0; $started = $false
 while ($true) {
+    if (-not $started -and (Test-Path "$share\go.txt")) {
+        # Now hide our nine test programs among the everyday ones
+        $started = $true; New-Item -ItemType Directory -Force C:\fiberx | Out-Null; Copy-Item C:\OEM\fiber_demo.exe C:\fiberx
+        foreach ($m in 'dormant','running','never','benign','rwx','nested','orphan','many','jit') { Start-Process C:\fiberx\fiber_demo.exe "$m C:\fiberx\truth_$m.json" -WindowStyle Hidden }
+        Start-Sleep 20; Copy-Item C:\fiberx\truth_*.json $share; 'done' | Set-Content "$share\done.txt"
+    }
     foreach ($b in $browsers) { $o = if ($b -like '*firefox*') { '-new-tab' } else { '--no-first-run --no-default-browser-check' }; Start-Process $b "$o $($pages[$n % $pages.Count])" }
     $n++
     if ($n -eq 4) { "READY $n" | Add-Content $log; Start-Job { Start-MpScan -ScanType QuickScan } | Out-Null; 'ready' | Set-Content "$share\busy.txt" }

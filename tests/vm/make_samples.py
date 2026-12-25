@@ -107,6 +107,7 @@ def main():
     subprocess.run(["x86_64-w64-mingw32-gcc", "-O1", "-Wall", "-Wextra", "-Werror", "-o", os.path.join(oem, "fiber_demo.exe"),
                     os.path.join(HERE, "..", "fiber_demo.c")], check=True)
     start_windows(args.version, "4G", "40G", oem, shared, storage)
+    time.sleep(120)  # let Windows settle after the first start
     sock = os.path.join(storage, "fiberx.sock")
     def freeze_and_copy(name):
         print(f"freezing the machine and copying its RAM: {name}", flush=True)

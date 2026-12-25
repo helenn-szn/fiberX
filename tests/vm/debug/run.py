@@ -15,5 +15,5 @@ for n in range(7):
     s.monitor(storage + "/fiberx.sock", "stop", "dump-guest-memory /storage/x.elf", "cont")
     os.replace(storage + "/x.elf", work + "/x.elf")
     print(f"DBG ######## snapshot {n} {time.strftime('%X')}", flush=True)
-    p = subprocess.run(["vol", "-q", "-p", ROOT + "/plugins" + ";" + HERE, "-f", work + "/x.elf", "fiberdebug.FiberDebug"], capture_output=True, text=True)
+    p = subprocess.run(["vol", "-q", "-p", ROOT + "/plugins" + ";" + HERE + "/plugin", "-f", work + "/x.elf", "fiberdebug.FiberDebug"], capture_output=True, text=True)
     print(p.stdout[-60000:]); print("ERR", p.stderr[-1500:], flush=True)

@@ -25,11 +25,13 @@ def monitor(path, *commands, timeout=900):
 
 def wait_for(path, minutes, what):
     print(f"waiting for {what}", flush=True)
-    end = time.time() + minutes * 60
+    end, misses = time.time() + minutes * 60, 0
     while time.time() < end:
         if os.path.exists(path): return
-        if subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", "fiberx-vm"], capture_output=True, text=True).stdout.strip() != "true":
-            raise RuntimeError("the virtual machine stopped")
+        # one failed answer can be Docker being busy, so ask again before giving up
+        p = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}} {{.State.ExitCode}}", "fiberx-vm"], capture_output=True, text=True)
+        misses = 0 if p.stdout.startswith("true") else misses + 1
+        if misses == 5: raise RuntimeError(f"the virtual machine stopped: {p.stdout.strip()} {p.stderr.strip()}")
         time.sleep(10)
     raise RuntimeError(f"gave up waiting for {what} after {minutes} minutes")
 

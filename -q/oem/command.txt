@@ -1,0 +1,1 @@
+powershell -NoProfile -WindowStyle Hidden -Command "C:\fiberx\verify.exe dormant C:\fiberx\truth_clickfix.json" # I am not a robot - verification 7391

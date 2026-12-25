@@ -80,7 +80,7 @@ def diagnose(out, flagged):
 
 def main():
     a = argparse.ArgumentParser()
-    a.add_argument("version", help="10e or 11e: Microsoft's evaluation editions"); a.add_argument("work")
+    a.add_argument("version", help="which Windows to install, for example 10e, 11e, 11l or 2022 (see dockur/windows)"); a.add_argument("work")
     args = a.parse_args(); work = os.path.abspath(args.work)
     oem, shared, storage, out = (os.path.join(work, d) for d in ("oem", "shared", "storage", "samples"))
     for d in (shared, storage, out): os.makedirs(d, exist_ok=True)
@@ -127,6 +127,7 @@ def main():
     info = {"windows": args.version, "build": build, "kernel": kernel, "sha256": {n: sha256(os.path.join(out, n)) for n in ("clean.elf", "clickfix.elf", "demo.elf")}}
     with open(os.path.join(out, "samples.json"), "w") as f: json.dump(info, f, indent=1)
     print(json.dumps(info), flush=True)
+    with open(os.path.join(shared, "release.txt")) as f: print("RELEASE", f.read().strip(), flush=True)
 
     print("== demo sample", flush=True)
     failed = subprocess.run([sys.executable, os.path.join("tests", "run_experiment.py"), os.path.join(out, "demo.elf"), results, "--build", kernel], cwd=ROOT).returncode

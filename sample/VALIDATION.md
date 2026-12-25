@@ -1,11 +1,12 @@
 # Fiber-X validation guide
 
-This guide lets you check Fiber-X yourself. Every expected answer was recorded by Windows, not by Fiber-X.
+You don't have to take our word for any of this. Here is everything you need to check Fiber-X yourself. The expected answers
+were recorded by the test programs from Windows itself, so Fiber-X had no say in them.
 
 ## Samples
 
-Each sample comes from a clean virtual machine with 4 GB of RAM and Microsoft's evaluation edition of Windows. The
-machine was **frozen** while its RAM was copied, so nothing could change halfway. It holds no personal data.
+We made each sample on a clean virtual machine with 4 GB of RAM and Microsoft's evaluation edition of Windows. We froze
+the machine while copying its RAM, so nothing could change halfway through. There's no personal data in them.
 
 | Sample | Contents |
 |---|---|
@@ -37,8 +38,8 @@ zstd -d windows-11-clickfix.elf.zst -o clickfix.elf
 
 ## Ground truth
 
-Each test program has a separate thread that waits until the fibers are in their final state, then records their
-addresses, the active fiber and the code address. Those records are in `ground_truth.txt` for
+Each test program has an extra thread that waits for the fibers to settle, then writes down their addresses, which one is
+active and where the code is. You'll find those notes in `ground_truth.txt` for
 [Windows 10](windows-10/ground_truth.txt) and [Windows 11](windows-11/ground_truth.txt).
 
 | Test program | What it does | Expected |
@@ -53,7 +54,7 @@ addresses, the active fiber and the code address. Those records are in `ground_t
 | `many` | 20 normal fibers | Not flagged |
 | `jit` | Normal fibers, plus executable memory that no fiber uses | Not flagged |
 
-The "hidden code" only calls `Sleep`, `SwitchToFiber` or a small function that calls `SwitchToFiber`.
+The "hidden code" doesn't do anything harmful. It only calls `Sleep`, `SwitchToFiber` or a small function that calls `SwitchToFiber`.
 
 ## Step 1: find the hidden code
 ```bash
@@ -75,8 +76,8 @@ Row counts: [Windows 10](windows-10/existing_plugins.txt), [Windows 11](windows-
 ```bash
 vol -p plugins -f clean.elf fiberx.FiberX --orphans
 ```
-**Expected:** nothing flagged. The Windows 10 sample has 88 fibers in three normal programs, all correctly left alone.
-The Windows 11 sample had none at that moment.
+**Expected:** nothing flagged. On Windows 10 you'll see 88 fibers in three normal programs, all left alone. The Windows 11
+machine happened to have none when we copied its RAM.
 
 ## Step 4: follow the ClickFix story
 ```bash
@@ -87,7 +88,7 @@ Windows 11. On Windows 10 the registry record was not in RAM, so the report uses
 Full reports: [Windows 10](windows-10/clickfix_report.txt), [Windows 11](windows-11/clickfix_report.txt).
 
 ## Extra check: busy programs that delete fibers
-SmartScreen and Edge create and delete many fibers. [This test run](https://github.com/helenn-szn/fiberX/actions/runs/51708115706)
+SmartScreen and Edge get through a lot of fibers, and they caught us out once. So [this test run](https://github.com/helenn-szn/fiberX/actions/runs/51708115706)
 kept them busy on four Windows 10 machines and took 12 memory snapshots of each: 48 snapshots, 5,038 fiber records,
 **0 flagged**. To repeat it: `python tests/vm/false_alarms.py work`.
 
@@ -96,5 +97,6 @@ On Linux with KVM, Docker, `gcc-mingw-w64-x86-64` and Volatility 3:
 ```bash
 python tests/vm/make_samples.py 11e work    # or 10e
 ```
-This installs Windows, makes the three samples and runs every check above. Addresses and checksums will differ each time.
+Go and make some tea, because it installs Windows from scratch. When it's done you'll have three new samples and the result
+of every check above. Your addresses and checksums won't match ours, and that's fine.
 The same script runs in [GitHub Actions](../.github/workflows/vm-samples.yml).

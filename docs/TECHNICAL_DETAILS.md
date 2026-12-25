@@ -1,13 +1,14 @@
 # Fiber-X: technical details
 
 ## Introduction
-Fiber-X is one Volatility 3 plugin, `fiberx.FiberX`, for x64 Windows. It finds fiber objects in user memory, works out
-where each one continues, and reports the ones that lead to executable memory with no file behind it.
+This page is for anyone who wants to know what Fiber-X is really doing, or wants to check our reasoning. It covers x64
+Windows only. In short, we find the fiber objects in a process's memory, work out where each one will carry on, and report
+the ones that end up in executable memory with no file behind it.
 
 ## Windows fibers in memory
 A thread becomes a fiber with `ConvertThreadToFiber`. `CreateFiber` allocates another fiber with its own stack, and
 `SwitchToFiber` saves the current registers and loads the other fiber's. All of this happens inside the process, so the
-kernel's thread list does not change.
+kernel's thread list stays exactly the same.
 
 ### Fields used (x64)
 | Structure | Offset | Field | Use |
@@ -20,23 +21,23 @@ kernel's thread list does not change.
 | Fiber | `0x30` | CONTEXT | Saved registers: RCX `0xB0`, RSP `0xC8`, RIP `0x128` |
 | Fiber | `0x520` | Cookie | Proves the fiber belongs to this process |
 
-The fiber layout comes from public research on Windows 10 build 19044. Our tests confirm it on Windows 10 22H2,
-Windows 11, and Windows Server 2022 and 2025.
+We didn't work this layout out ourselves. It comes from public research on Windows 10 build 19044, and our tests showed
+that it still holds on Windows 10 22H2, Windows 11, and Windows Server 2022 and 2025.
 
 ## Finding fibers
 
 ### Active fibers
-For each thread, read the TEB. If `HasFiberData` is set, `NtTib.FiberData` is the active fiber.
+These are easy. We read each thread's TEB, and if `HasFiberData` is set, `NtTib.FiberData` is the active fiber.
 
 ### Paused and never-started fibers
 Each fiber stores `cookie = secret ^ StackBase ^ address of the fiber`. The secret is the same for the whole process, so
 one active fiber reveals it. Fiber-X then searches memory with no file for blocks shaped like a fiber and keeps only
-those whose cookie gives the same secret. Random data almost never passes this check.
+those whose cookie gives the same secret. It would take a remarkable coincidence for random data to pass.
 
 ### Orphans
 A thread can stop being a fiber and leave others behind. With `--orphans`, a process with no active fiber is searched
-too. There is no known secret, so the value at the saved RSP must match the saved RIP. The result says that the cookie
-could not be checked.
+too. This time we have no secret to compare with, so we insist that the value at the saved RSP matches the saved RIP. The result
+also tells you that the cookie couldn't be checked.
 
 ## Following a fiber
 
@@ -48,11 +49,13 @@ could not be checked.
 | `STALE` | The fiber was deleted, so nothing is followed. See below |
 | `UNKNOWN` | The saved stack is not in RAM, or the saved RIP does not lead to a recognised ending. Fiber-X says which |
 
-Checking only the saved RIP would miss hidden code, because it normally points into a Windows DLL.
+This matters because the saved RIP normally points into a Windows DLL. If we stopped there, every paused fiber would look
+clean.
 
 ### Deleted fibers
 `DeleteFiber` frees the fiber object, but its bytes can stay in RAM with a correct cookie. Its stack may already belong
-to something else. Following it would mix two unrelated things and can cause a false alarm.
+to something else. If we followed it, we'd be mixing up two unrelated things. That is exactly how our false alarm on
+SmartScreen happened.
 
 Windows resumes a paused fiber through the stack slot at its saved RSP, and `SwitchToFiber` leaves that slot equal to
 the saved RIP. If the slot holds anything else, or the stack no longer exists, the fiber cannot be resumed. Fiber-X marks
@@ -66,7 +69,7 @@ a normal function, which then called `SwitchToFiber`.
    and follows the real call chain, as Windows does. An old address that no function returns to is not flagged, but it
    is mentioned in the evidence.
 2. **Stack search.** If those tables are not in RAM, Fiber-X searches the stack for addresses in executable memory with
-   no file. An address counts only if a CALL instruction comes just before it. This is weaker, so the Recovery column says so.
+   no file. An address counts only if a CALL instruction comes just before it. That is weaker evidence, so the Recovery column tells you when we had to do it.
 
 `tests/test_unwind.py` runs compiled Windows code in a CPU emulator and compares the walk with the calls that really happened.
 
@@ -76,7 +79,8 @@ A fiber is flagged when its code address is:
 1. **executable now**, read from the page table and not from the region's original protection; and
 2. in a region with **no file behind it**.
 
-A program or DLL whose name is missing from RAM still counts as a file, so it does not cause a false alarm.
+Sometimes a program or DLL is there but its name isn't in RAM. We still count that as a file, otherwise it would set off a
+false alarm.
 
 ## Reading pages that are not in the process's page table
 - **Transition pages:** still in RAM but removed from the process. Their permission is read from Windows' protection bits.
@@ -91,7 +95,7 @@ A program or DLL whose name is missing from RAM still counts as a file, so it do
 | `malfind` | Regions created writable and executable | Memory made executable later is not listed |
 | **Fiber-X** | Where each fiber continues | See the limitations in the README |
 
-`malfind` does find our `rwx` test program, but it does not say that a fiber uses the code.
+To be fair to `malfind`, it does find our `rwx` test program. It just can't tell you that a fiber is using the code.
 
 ## Case report
 `case_report.py` joins `windows.registry.printkey` (the `RunMRU` key, which records Win+R commands), `windows.pslist`,
@@ -107,4 +111,4 @@ than its child because Windows reuses process numbers.
 If the registry record is not in RAM, the tool searches the whole image for a leftover copy. Windows ends each Win+R entry
 with `\1`, which separates that record from an ordinary command line. If nothing is found, the report says so.
 
-It cannot tell who typed or pasted a command.
+There is one thing it can't know: who actually typed or pasted the command.

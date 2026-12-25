@@ -5,7 +5,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODES = ("dormant", "running", "never", "rwx", "nested", "orphan", "benign", "many", "jit")
 PLUGINS = {  # plugin: which of its rows count as a finding (these list only suspicious items unless a test is given)
     "windows.malware.malfind": None, "windows.malware.suspicious_threads": None, "windows.malware.hollowprocesses": None,
-    "windows.malware.processghosting": None, "windows.malware.pebmasquerade": None, "windows.malware.direct_system_calls": None,
+    "windows.malware.processghosting": None,
+    "windows.malware.pebmasquerade": lambda r: r["PEB_ImageFilePath_Spoofed"] or r["PEB_CommandLine_Spoofed"], "windows.malware.direct_system_calls": None,
     "windows.malware.indirect_system_calls": None, "windows.suspended_threads": None,
     "windows.malware.ldrmodules": lambda r: r["InLoad"] is False and r["InMem"] is False,
     "windows.malware.psxview": lambda r: r["pslist"] is False or r["psscan"] is False}

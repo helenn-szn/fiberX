@@ -1,8 +1,6 @@
 name: more Windows versions
 on:
   workflow_dispatch:
-  push:
-    branches: [more-tests]
 permissions:
   contents: read
 jobs:

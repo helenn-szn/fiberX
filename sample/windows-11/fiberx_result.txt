@@ -1,18 +1,18 @@
-ROW dormant TID=0x924 Fiber=0x19f7d49eea0 RSP=0xfca9ff8b8 Code=0x0 ACTIVE - - | flagged False | - | No code without a file found on the live stack | -
-ROW dormant TID=0x0 Fiber=0x19f7d4a1970 RSP=0xfcafffba8 Code=0x19f7d48000e SWITCHED_OUT PAGE_READWRITE - | flagged True | saved state | Paused in code with no file behind it | pid.7284.fiber.0x19f7d4a1970.region.0x19f7d480000.dmp
-ROW running TID=0x0 Fiber=0x1aa42fdbae0 RSP=0x5c1b5ff8f8 Code=0x7ff6eda71d46 SWITCHED_OUT PAGE_EXECUTE_WRITECOPY \fiberx\fiber_demo.exe | flagged False | - | Code belongs to files | -
-ROW running TID=0x27b8 Fiber=0x1aa42fdc020 RSP=0x5c1bbffa18 Code=0x1aa42fc000e ACTIVE PAGE_READWRITE - | flagged True | stack search | Running code with no file behind it | pid.4448.fiber.0x1aa42fdc020.region.0x1aa42fc0000.dmp
-ROW never TID=0x10f8 Fiber=0x241ba0abf00 RSP=0x96c5dff9e8 Code=0x0 ACTIVE - - | flagged False | - | No code without a file found on the live stack | -
-ROW never TID=0x0 Fiber=0x241ba0ac440 RSP=0x96c63ff7e0 Code=0x241ba040000 NEVER_RUN PAGE_READWRITE - | flagged True | saved state | Created but never run; its start address has no file behind it; the code itself cannot be checked | pid.4916.fiber.0x241ba0ac440.region.0x241ba040000.dmp
-ROW benign TID=0x18bc Fiber=0x2514ffabf00 RSP=0xdff77ffa18 Code=0x0 ACTIVE - - | flagged False | - | No code without a file found on the live stack | -
-ROW benign TID=0x0 Fiber=0x2514ffac440 RSP=0xdff7dff758 Code=0x7ff6eda714ca SWITCHED_OUT PAGE_EXECUTE_WRITECOPY \fiberx\fiber_demo.exe | flagged False | - | Code belongs to files | -
-ROW rwx TID=0x284 Fiber=0x2414d8dbaa0 RSP=0x7873bff568 Code=0x0 ACTIVE - - | flagged False | - | No code without a file found on the live stack | -
-ROW rwx TID=0x0 Fiber=0x2414d8dbfe0 RSP=0x78741ff7c8 Code=0x2414db1000e SWITCHED_OUT PAGE_EXECUTE_READWRITE - | flagged True | saved state | Paused in code with no file behind it | pid.6492.fiber.0x2414d8dbfe0.region.0x2414db10000.dmp
-ROW nested TID=0xa40 Fiber=0x245a54ebf00 RSP=0x99ad1ff7d8 Code=0x0 ACTIVE - - | flagged False | - | No code without a file found on the live stack | -
-ROW nested TID=0x0 Fiber=0x245a54ec440 RSP=0x99ad7ffb98 Code=0x245a562000e SWITCHED_OUT PAGE_READWRITE - | flagged True | stack search | Paused in code with no file behind it | pid.8972.fiber.0x245a54ec440.region.0x245a5620000.dmp
-ROW orphan TID=0x0 Fiber=0x25e1f24c440 RSP=0xb911bffce8 Code=0x25e1f4f000e SWITCHED_OUT PAGE_READWRITE - | flagged True | saved state | Paused in code with no file behind it; cookie could not be checked against an active fiber | pid.2928.fiber.0x25e1f24c440.region.0x25e1f4f0000.dmp
-ROW many TID=0x1188 Fiber=0x2895cdcbf00 RSP=0xb86d5ff958 Code=0x0 ACTIVE - - | flagged False | - | No code without a file found on the live stack | -
-ROW many TID=0x0 Fiber=0x2895cdd3d40 RSP=0xb8701ff8f8 Code=0x7ff6eda714ca SWITCHED_OUT PAGE_EXECUTE_WRITECOPY \fiberx\fiber_demo.exe | flagged False | - | Code belongs to files | -
-ROW jit TID=0x13f8 Fiber=0x16d4499bed0 RSP=0x34845ffc18 Code=0x0 ACTIVE - - | flagged False | - | No code without a file found on the live stack | -
-ROW jit TID=0x0 Fiber=0x16d4499c410 RSP=0x3484bff8d8 Code=0x7ff6eda714ca SWITCHED_OUT PAGE_EXECUTE_WRITECOPY \fiberx\fiber_demo.exe | flagged False | - | Code belongs to files | -
+ROW dormant TID=0x2544 Fiber=0x14fd1f1eea0 RSP=0x1001ff808 Code=0x0 ACTIVE - - | flagged False | - | No code without a file found on the live stack | -
+ROW dormant TID=0x0 Fiber=0x14fd1f21970 RSP=0x1009ff7e8 Code=0x14fd1f0000e SWITCHED_OUT PAGE_READWRITE - | flagged True | saved state | Paused in code with no file behind it | pid.4688.fiber.0x14fd1f21970.region.0x14fd1f00000.dmp
+ROW running TID=0x0 Fiber=0x22bd5e0bae0 RSP=0x3dfadff8f8 Code=0x7ff7d1d91d46 SWITCHED_OUT PAGE_EXECUTE_WRITECOPY \fiberx\fiber_demo.exe | flagged False | - | Code belongs to files | -
+ROW running TID=0x16a8 Fiber=0x22bd5e0c020 RSP=0x3dfb3ffa58 Code=0x22bd5db000e ACTIVE PAGE_READWRITE - | flagged True | stack walk | Running code with no file behind it | pid.3088.fiber.0x22bd5e0c020.region.0x22bd5db0000.dmp
+ROW never TID=0x2dec Fiber=0x284c970bad0 RSP=0xd88e7ff888 Code=0x0 ACTIVE - - | flagged False | - | No code without a file found on the live stack | -
+ROW never TID=0x0 Fiber=0x284c970c010 RSP=0xd88edff860 Code=0x284c99a0000 NEVER_RUN PAGE_READWRITE - | flagged True | saved state | Created but never run; its start address has no file behind it; the code itself cannot be checked | pid.11116.fiber.0x284c970c010.region.0x284c99a0000.dmp
+ROW benign TID=0x11b8 Fiber=0x1d7a179bad0 RSP=0x65b85ffc78 Code=0x0 ACTIVE - - | flagged False | - | No code without a file found on the live stack | -
+ROW benign TID=0x0 Fiber=0x1d7a179c010 RSP=0x65b8bffe98 Code=0x7ff7d1d914ca SWITCHED_OUT PAGE_EXECUTE_WRITECOPY \fiberx\fiber_demo.exe | flagged False | - | Code belongs to files | -
+ROW rwx TID=0x23a0 Fiber=0x1f8be7ebaa0 RSP=0x33ea1ff8e8 Code=0x0 ACTIVE - - | flagged False | - | No code without a file found on the live stack | -
+ROW rwx TID=0x0 Fiber=0x1f8be7ebfe0 RSP=0x33ea7ffbd8 Code=0x1f8be92000e SWITCHED_OUT PAGE_EXECUTE_READWRITE - | flagged True | saved state | Paused in code with no file behind it | pid.7284.fiber.0x1f8be7ebfe0.region.0x1f8be920000.dmp
+ROW nested TID=0x2614 Fiber=0x21c0aacbe70 RSP=0x27b3dffc58 Code=0x0 ACTIVE - - | flagged False | - | No code without a file found on the live stack | -
+ROW nested TID=0x0 Fiber=0x21c0aacc3b0 RSP=0x27b43ffcd8 Code=0x21c0aab000e SWITCHED_OUT PAGE_READWRITE - | flagged True | stack walk | Paused in code with no file behind it | pid.4088.fiber.0x21c0aacc3b0.region.0x21c0aab0000.dmp
+ROW orphan TID=0x0 Fiber=0x1fa7000c010 RSP=0xbf625ffe28 Code=0x1fa6ffb000e SWITCHED_OUT PAGE_READWRITE - | flagged True | saved state | Paused in code with no file behind it; cookie could not be checked against an active fiber | pid.3340.fiber.0x1fa7000c010.region.0x1fa6ffb0000.dmp
+ROW many TID=0x29c4 Fiber=0x212169ebad0 RSP=0x59a69ff9d8 Code=0x0 ACTIVE - - | flagged False | - | No code without a file found on the live stack | -
+ROW many TID=0x0 Fiber=0x212169f1e90 RSP=0x59a95ff778 Code=0x7ff7d1d914ca SWITCHED_OUT PAGE_EXECUTE_WRITECOPY \fiberx\fiber_demo.exe | flagged False | - | Code belongs to files | -
+ROW jit TID=0x2e60 Fiber=0x2d3c083bed0 RSP=0xfe92bff9f8 Code=0x0 ACTIVE - - | flagged False | - | No code without a file found on the live stack | -
+ROW jit TID=0x0 Fiber=0x2d3c083c410 RSP=0xfe931ffc18 Code=0x7ff7d1d914ca SWITCHED_OUT PAGE_EXECUTE_WRITECOPY \fiberx\fiber_demo.exe | flagged False | - | Code belongs to files | -
 PASS: every fiber matched Windows' own record

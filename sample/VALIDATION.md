@@ -15,14 +15,14 @@ machine was **frozen** while its RAM was copied, so nothing could change halfway
 
 | Windows | Sample | Compressed size | SHA-256 of the `.elf` file |
 |---|---|---|---|
-| 10 | `clean.elf` | 1.59 GB | `25462bf6cfa40b313e81a4e911feda24223f38d1f3ac6ec1e8b17529acb0d1b0` |
-| 10 | `clickfix.elf` | 1.95 GB | `3f85921e27c4197a09be600327f956f1681be685a41493efdf388613c747f29e` |
-| 10 | `demo.elf` | 1.94 GB | `88ed67384773e55723e1d020d704140d40607ed01b2b5cd6ade90ba43c0add0b` |
-| 11 | `clean.elf` | 1.48 GB | `6d24de35a8cc9ef548bb1f86d5ac5133d0302c86aebdc67a4c83ef20e3cf97a5` |
-| 11 | `clickfix.elf` | 1.65 GB | `81a546c374c606fa19a4d4a9e8a3dd7a3149b4bbae21c5a54e45034adbe2da4d` |
-| 11 | `demo.elf` | 1.64 GB | `dcb2fcb4625ed2fd014b0c2d788e333d2aadf5b21ff79d358452319c54d8d100` |
+| 10 | `clean.elf` | 1.92 GB | `239fbdc38671f8cc55ea5cc829be9d9f34e5164304dd0e235cb8d38bf217a027` |
+| 10 | `clickfix.elf` | 2.00 GB | `38ae051b14c4e2b3953df485f58a21389228daa32e0f2b3397a9a3038f8821c7` |
+| 10 | `demo.elf` | 1.90 GB | `9eeafdfee53d0b5fb965ff7fab6e99865aec8047159deeac50b622c34f910c7b` |
+| 11 | `clean.elf` | 1.61 GB | `ff72c593866d4e23addf300dd47587da2907a4a9fa3a2d4b9d39ed588642da48` |
+| 11 | `clickfix.elf` | 1.61 GB | `824361514a723a3a3a05f08155e2c72e44fb681a47e0bdd6a43c84bdb7bc8092` |
+| 11 | `demo.elf` | 1.60 GB | `f80a1777fc7183bc8fa9276920e8f0880af597ea3f09249a1cd86c632c9372af` |
 
-The images are attached to [this test run](https://github.com/helenn-szn/fiberX/actions/runs/51666359501) (GitHub sign-in needed). Unpack them with `zstd -d demo.elf.zst`.
+The images are attached to [this test run](https://github.com/helenn-szn/fiberX/actions/runs/51708115610) (GitHub sign-in needed). Unpack them with `zstd -d demo.elf.zst`.
 
 ## Ground truth
 
@@ -64,15 +64,21 @@ Row counts: [Windows 10](windows-10/existing_plugins.txt), [Windows 11](windows-
 ```bash
 vol -p plugins -f clean.elf fiberx.FiberX --orphans
 ```
-**Expected:** nothing flagged. The Windows 10 sample has 80 fibers in three normal programs, all correctly left alone.
+**Expected:** nothing flagged. The Windows 10 sample has 88 fibers in three normal programs, all correctly left alone.
 The Windows 11 sample had none at that moment.
 
 ## Step 4: follow the ClickFix story
 ```bash
 python case_report.py clickfix.elf
 ```
-**Expected:** the exact pasted command, then `powershell.exe`, then `verify.exe`, then the hidden code, with a `STRONG` link.
+**Expected:** the exact pasted command, then `powershell.exe`, then `verify.exe`, then the hidden code. The link is `STRONG` on
+Windows 11. On Windows 10 the registry record was not in RAM, so the report uses a leftover copy and says `MEDIUM`.
 Full reports: [Windows 10](windows-10/clickfix_report.txt), [Windows 11](windows-11/clickfix_report.txt).
+
+## Extra check: busy programs that delete fibers
+SmartScreen and Edge create and delete many fibers. [This test run](https://github.com/helenn-szn/fiberX/actions/runs/51708115706)
+kept them busy on four Windows 10 machines and took 12 memory snapshots of each: 48 snapshots, 5,038 fiber records,
+**0 flagged**. To repeat it: `python tests/vm/false_alarms.py work`.
 
 ## Appendix: build the samples yourself
 On Linux with KVM, Docker, `gcc-mingw-w64-x86-64` and Volatility 3:

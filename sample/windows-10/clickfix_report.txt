@@ -1,16 +1,16 @@
 === Case 1: verify.exe ===
 1. A command was entered in the Windows Run box (Win+R)
-     command:  powershell -NoProfile -WindowStyle Hidden -Command "C:\fiberx\verify.exe dormant C:\fiberx\truth_clickfix.json" # I am not a robot - verification 7391
-     evidence: RunMRU registry key, last changed 2026-12-24 21:12:06+00:00
-     link:     STRONG (same text, same moment, started by the desktop)
-2. powershell.exe started (process 7680, parent 6772)
-     time:     2026-12-24 21:12:06+00:00
      command:  "C:\Windows\system32\WindowsPowerShell\v1.0\PowerShell.exe" -NoProfile -WindowStyle Hidden -Command "C:\fiberx\verify.exe dormant C:\fiberx\truth_clickfix.json" # I am not a robot - verification 7391
-3. verify.exe started (process 9692, parent 7680)
-     time:     2026-12-24 21:12:08+00:00
+     evidence: a leftover copy of the Run box record in RAM
+     link:     MEDIUM (same text with the Run box's own ending, found outside the registry; time unknown)
+2. powershell.exe started (process 5108, parent 6708)
+     time:     2026-12-25 02:28:33+00:00
+     command:  "C:\Windows\system32\WindowsPowerShell\v1.0\PowerShell.exe" -NoProfile -WindowStyle Hidden -Command "C:\fiberx\verify.exe dormant C:\fiberx\truth_clickfix.json" # I am not a robot - verification 7391
+3. verify.exe started (process 4292, parent 5108)
+     time:     2026-12-25 02:28:35+00:00
      command:  "C:\fiberx\verify.exe" dormant C:\fiberx\truth_clickfix.json
 4. Code with no file behind it was found in a fiber
-     fiber:    0x26d06eca520, SWITCHED_OUT
-     code:     0x26d06e8000e in region 0x26d06e80000
+     fiber:    0x29746dcc9d0, SWITCHED_OUT
+     code:     0x29746d3000e in region 0x29746d30000
      evidence: Paused in code with no file behind it (saved state)
 This shows what ran. It does not prove intent, and it cannot tell who typed or pasted the command.

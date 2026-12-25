@@ -2,7 +2,7 @@ name: frozen virtual machine samples
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, stack-walk]
     paths: ['tests/**', 'plugins/**', '*.py', '.github/workflows/vm-samples.yml']
 permissions:
   contents: read

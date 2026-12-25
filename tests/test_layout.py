@@ -30,6 +30,10 @@ for code, up in (("c3", 0), ("4883c428c3", 0x28), ("4881c400010000c3", 0x100), (
                  ("4889c8c3", None), ("4883c4", None)): assert f.return_slot(bytes.fromhex(code)) == up, code
 assert f.resume_address(got[a], lambda x, n: b"\x90" * n)[:2] == (f.UNKNOWN, None), "never guesses"
 assert f.after_call(CODE, read)
+reused = dict(mem); reused[(0x50000E00, 8)] = struct.pack("<Q", 0x1DCF9CA0D52)
+assert f.resume_address(got[a], lambda x, n: reused.get((x, n))) == (f.STALE, None, 0), "a deleted fiber is not followed"
+del reused[(0x50000E00, 8)]
+assert f.resume_address(got[a], lambda x, n: reused.get((x, n))) == (f.UNKNOWN, None, 0), "never guesses"
 
 class FakeMemory:                      # a private code page and a file-backed one
     pages = {}

@@ -1,4 +1,4 @@
-import os, subprocess, sys, time, shutil
+import collections, json, os, subprocess, sys, time, shutil
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, os.path.dirname(HERE)); import make_samples as s
 work = sys.argv[1]; oem, shared, storage = (os.path.join(work, d) for d in ("oem", "shared", "storage"))
@@ -11,9 +11,16 @@ open(oem + "/install.bat", "w", newline="\r\n").write(bat)
 subprocess.run(["docker", "run", "-d", "--name", "fiberx-vm", "--device=/dev/kvm", "--device=/dev/net/tun", "--cap-add", "NET_ADMIN", "-e", "VERSION=10e", "-e", "RAM_SIZE=4G", "-e", "CPU_CORES=4", "-e", "DISK_SIZE=40G",
     "-e", "MONITOR=unix:/storage/fiberx.sock,server=on,wait=off", "-v", oem + ":/oem", "-v", shared + ":/shared", "-v", storage + ":/storage", "dockurr/windows"], check=True, capture_output=True)
 s.wait_for(shared + "/ready.txt", 75, "Windows")
-for n in range(7):
+bad = 0
+for n in range(12):
     s.monitor(storage + "/fiberx.sock", "stop", "dump-guest-memory /storage/x.elf", "cont")
     os.replace(storage + "/x.elf", work + "/x.elf")
     print(f"DBG ######## snapshot {n} {time.strftime('%X')}", flush=True)
-    p = subprocess.run(["vol", "-q", "-p", ROOT + "/plugins" + ";" + HERE + "/plugin", "-f", work + "/x.elf", "fiberdebug.FiberDebug"], capture_output=True, text=True)
-    print(p.stdout[-60000:]); print("ERR", p.stderr[-1500:], flush=True)
+    p = subprocess.run(["vol", "-q", "-r", "json", "-p", ROOT + "/plugins", "-f", work + "/x.elf", "fiberx.FiberX", "--orphans"], capture_output=True, text=True)
+    if p.returncode: print(p.stderr[-1500:]); bad += 1; continue
+    rows = json.loads(p.stdout)
+    for k, v in collections.Counter((r["Process"], r["State"], r["Suspicious"], r["Evidence"].split(";")[0][:90]) for r in rows).items(): print("DBG", v, k, flush=True)
+    for r in rows:
+        if r["Suspicious"] or "WARNING" in r["Evidence"]: print("DBG ROW", r["Process"], r["State"], r["Suspicious"], hex(r["Code"]), r["Protection"], r["File"], r["Recovery"], r["Evidence"])
+        bad += r["Suspicious"]
+sys.exit(bool(bad))

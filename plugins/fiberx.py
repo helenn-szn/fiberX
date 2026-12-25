@@ -35,7 +35,7 @@ MAX_REGION = 0x40000000
 MAX_DUMP = 0x4000000
 LEFTOVER = "; {:#x} on the stack points to code with no file, but no function in the call chain returns there"
 
-ACTIVE, SWITCHED_OUT, NEVER_RUN, UNKNOWN = "ACTIVE", "SWITCHED_OUT", "NEVER_RUN", "UNKNOWN"
+ACTIVE, SWITCHED_OUT, NEVER_RUN, STALE, UNKNOWN = "ACTIVE", "SWITCHED_OUT", "NEVER_RUN", "STALE", "UNKNOWN"
 
 
 def q(buf: bytes, off: int) -> int:
@@ -93,7 +93,9 @@ def return_slot(code: bytes) -> Optional[int]:
 def resume_address(raw: bytes, read) -> Tuple[str, Optional[int], int]:
     """(state, code address, stack position to continue from) for a fiber that is not running.
     SwitchToFiber saves RIP as its own ending and leaves RSP pointing at that same address,
-    so the ending really runs from RSP + 8 and returns to the caller."""
+    so the ending really runs from RSP + 8 and returns to the caller. Windows resumes a fiber
+    through that stack slot. If it holds anything else the fiber cannot be resumed there: it was
+    deleted, and its old record is still in RAM while its stack has been used again."""
     rip, rsp = q(raw, O_RIP), q(raw, O_RSP)
     if rip == 0:
         return NEVER_RUN, q(raw, O_RCX) or None, 0
@@ -102,8 +104,11 @@ def resume_address(raw: bytes, read) -> Tuple[str, Optional[int], int]:
     if up is None:
         return UNKNOWN, None, rsp
     top = read(rsp, 8)
-    if top and q(top, 0) == rip:
-        up += 8
+    if not top:
+        return UNKNOWN, None, 0
+    if q(top, 0) != rip:
+        return STALE, None, 0
+    up += 8
     ret = read(rsp + up, 8)
     return SWITCHED_OUT, q(ret, 0) if ret else None, rsp + up + 8
 
@@ -474,7 +479,12 @@ class FiberX(interfaces.plugins.PluginInterface):
                 raw = dormant[addr]
                 rsp, base = q(raw, O_RSP), q(raw, O_BASE)
                 state, code, above = resume_address(raw, memory.read)
-                if state == UNKNOWN:
+                if state == STALE:
+                    note = "Left over from a deleted fiber, its stack has been used again"
+                    top = memory.read(rsp, 8)
+                    if top and memory.unbacked_code(q(top, 0)):
+                        note += "; WARNING: its resume slot points to code with no file behind it"
+                elif state == UNKNOWN:
                     note = f"Saved RIP {q(raw, O_RIP):#x} could not be followed"
                 elif code is None:
                     note = "Code address is not in RAM"
@@ -488,11 +498,10 @@ class FiberX(interfaces.plugins.PluginInterface):
                     note = "Code belongs to files"
                 else:
                     note = "Never run; its code belongs to a file"
-                if frame is None and state != NEVER_RUN and above:
-                    if code:
-                        regs = [q(raw, O_RAX + 8 * n) for n in range(16)]
-                        regs[4] = above
-                        frame, walked = walk_stack(memory, code, regs, base)
+                if frame is None and code and above and after_call(code, memory.read):
+                    regs = [q(raw, O_RAX + 8 * n) for n in range(16)]
+                    regs[4] = above
+                    frame, walked = walk_stack(memory, code, regs, base)
                     old = None if frame else find_unbacked_frame(memory, above, base)
                     if not walked:
                         frame = old
@@ -503,8 +512,7 @@ class FiberX(interfaces.plugins.PluginInterface):
                 recovery = "saved state" if recovery == "saved state" else "stack walk" if walked else "stack search"
                 note = {NEVER_RUN: "Created but never run; its start address has no file behind it",
                         ACTIVE: "Running code with no file behind it",
-                        SWITCHED_OUT: "Paused in code with no file behind it",
-                        UNKNOWN: "Stack leads to code with no file behind it"}[state]
+                        SWITCHED_OUT: "Paused in code with no file behind it"}[state]
                 page = memory.read(code & ~0xFFF, PAGE)
                 if page is None:
                     note += "; WARNING: this code page is not in RAM"

@@ -30,6 +30,20 @@ and made executable afterwards.
 Even if you do find a paused fiber, the address saved inside it points into a Windows DLL, so it looks harmless. You have
 to follow it a little further to see where the fiber will really carry on. That is what Fiber-X does.
 
+### Where this has been seen for real
+
+Attackers already use fibers. These four reports are the ones we found and read:
+
+| Reported | Malware | How it used fibers | What it was built to do |
+|---|---|---|---|
+| July 2026 | [ACR Stealer](https://www.microsoft.com/en-us/security/blog/2026/07/16/acr-stealer-two-observed-intrusion-chains-amid-increased-threat-activity/) (Microsoft) | A Python loader started the hidden code inside a fiber | Steal browser passwords, cookies and sign-in tokens, and collect documents |
+| May 2026 | [RUSTCLOAK](https://www.seqrite.com/blog/operation-dragon-weave-uncovering-a-china-linked-campaign-targeting-czech-republic-and-taiwan-using-azure-cloud-c2/) (Seqrite) | Ran its payload in a fiber so it didn't have to create a new thread | Give spies remote control of computers and copy files out. Aimed at the Czech Republic and Taiwan |
+| May 2025 | [Earth Ammit](https://www.trendmicro.com/en_us/research/25/e/earth-ammit.html) (Trend Micro) | One version of its loader ran the hidden code in a new fiber | Steal credentials, take screenshots and turn off security tools. Aimed at military and satellite companies in Taiwan |
+| March 2025 | [CoffeeLoader](https://www.zscaler.com/blogs/security-research/coffeeloader-brew-stealthy-techniques) (Zscaler) | Can use fibers to stay hidden while it sleeps | Bring in more malware, including the Rhadamanthys stealer |
+
+None of the four reports says how many people were hit. We haven't run Fiber-X against these samples either: our tests
+use harmless programs that hide code in similar ways.
+
 ## What you can use it for
 
 | You get | It helps you answer |

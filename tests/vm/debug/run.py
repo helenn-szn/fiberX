@@ -24,3 +24,4 @@ for n in range(12):
         if r["Suspicious"] or "WARNING" in r["Evidence"]: print("DBG ROW", r["Process"], r["State"], r["Suspicious"], hex(r["Code"]), r["Protection"], r["File"], r["Recovery"], r["Evidence"])
         bad += r["Suspicious"]
 sys.exit(bool(bad))
+# second round

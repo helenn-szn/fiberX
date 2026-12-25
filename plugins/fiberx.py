@@ -99,15 +99,15 @@ def resume_address(raw: bytes, read) -> Tuple[str, Optional[int], int]:
     rip, rsp = q(raw, O_RIP), q(raw, O_RSP)
     if rip == 0:
         return NEVER_RUN, q(raw, O_RCX) or None, 0
-    code = read(rip, 32) or read(rip, 8)
-    up = return_slot(code) if code else None
-    if up is None:
-        return UNKNOWN, None, rsp
     top = read(rsp, 8)
     if not top:
         return UNKNOWN, None, 0
     if q(top, 0) != rip:
         return STALE, None, 0
+    code = read(rip, 32) or read(rip, 8)
+    up = return_slot(code) if code else None
+    if up is None:
+        return UNKNOWN, None, rsp + 8
     up += 8
     ret = read(rsp + up, 8)
     return SWITCHED_OUT, q(ret, 0) if ret else None, rsp + up + 8
@@ -498,7 +498,9 @@ class FiberX(interfaces.plugins.PluginInterface):
                     note = "Code belongs to files"
                 else:
                     note = "Never run; its code belongs to a file"
-                if frame is None and code and above and after_call(code, memory.read):
+                if state == UNKNOWN and above:
+                    frame = find_unbacked_frame(memory, above, base)
+                elif frame is None and code and above and after_call(code, memory.read):
                     regs = [q(raw, O_RAX + 8 * n) for n in range(16)]
                     regs[4] = above
                     frame, walked = walk_stack(memory, code, regs, base)
@@ -512,7 +514,8 @@ class FiberX(interfaces.plugins.PluginInterface):
                 recovery = "saved state" if recovery == "saved state" else "stack walk" if walked else "stack search"
                 note = {NEVER_RUN: "Created but never run; its start address has no file behind it",
                         ACTIVE: "Running code with no file behind it",
-                        SWITCHED_OUT: "Paused in code with no file behind it"}[state]
+                        SWITCHED_OUT: "Paused in code with no file behind it",
+                        UNKNOWN: "Stack leads to code with no file behind it"}[state]
                 page = memory.read(code & ~0xFFF, PAGE)
                 if page is None:
                     note += "; WARNING: this code page is not in RAM"

@@ -238,9 +238,9 @@ tests/                test programs, checks, and the scripts that build the memo
 ## License
 [MIT](LICENSE). Volatility 3 itself is covered by the [Volatility Software License](https://volatilityfoundation.org/license/).
 
-## Authors
-Helen ([@helenn-szn](https://github.com/helenn-szn)) and team. We used AI assistants (Claude and ChatGPT) to help research,
-write and review the code and these pages.
+## Author
+Helen ([@helenn-szn](https://github.com/helenn-szn)). AI assistants (Claude and ChatGPT) helped research, write and review the
+code and these pages.
 
 ## Acknowledgments
 - J. Jary, whose 2023 Black Hat research on extracting fibers made this possible, and the [Weetabix](https://github.com/JanielDary/weetabix)

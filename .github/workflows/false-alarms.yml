@@ -1,6 +1,8 @@
 name: false alarm test
 on:
   workflow_dispatch:
+  push:
+    branches: [more-tests]
 permissions:
   contents: read
 jobs:

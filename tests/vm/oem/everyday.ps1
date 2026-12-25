@@ -15,8 +15,8 @@ Get-File 'https://update.code.visualstudio.com/latest/win32-x64/stable' vscode.e
 Get-File 'https://api.adoptium.net/v3/installer/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse?project=jdk' java.msi
 $v = [regex]::Matches((& curl.exe -fsSL https://download.documentfoundation.org/libreoffice/stable/), 'href="(\d+\.\d+\.\d+)/"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Last 1
 Get-File "https://download.documentfoundation.org/libreoffice/stable/$v/win/x86_64/LibreOffice_${v}_Win_x86-64.msi" office.msi
-$ps = ((& curl.exe -fsSL https://api.github.com/repos/PowerShell/PowerShell/releases/latest | Out-String | ConvertFrom-Json).assets | Where-Object name -like '*win-x64.msi').browser_download_url
-Get-File $ps pwsh.msi
+$tag = (& curl.exe -sIL -o NUL -w '%{url_effective}' https://github.com/PowerShell/PowerShell/releases/latest).Split('/')[-1]
+Get-File "https://github.com/PowerShell/PowerShell/releases/download/$tag/PowerShell-$($tag.TrimStart('v'))-win-x64.msi" pwsh.msi
 Install Chrome chrome.msi ''
 Install Firefox firefox.exe '/S'
 Install VSCode vscode.exe '/VERYSILENT /NORESTART /MERGETASKS=!runcode'

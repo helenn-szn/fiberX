@@ -10,9 +10,7 @@ subprocess.run(["x86_64-w64-mingw32-gcc", "-O1", "-o", oem + "/fiber_demo.exe", 
 bat = open(oem + "/install.bat").read().split("echo ready >")[0]
 bat += 'echo ready > %S%\\ready.txt\nfor /l %%i in (1,1,200) do (\n copy /y C:\\OEM\\fiber_demo.exe C:\\Users\\Public\\dl%%i.exe >nul\n powershell -NoProfile -Command "Set-Content C:\\Users\\Public\\dl%%i.exe -Stream Zone.Identifier -Value \'[ZoneTransfer]\',\'ZoneId=3\',\'HostUrl=http://example.com/a.exe\'; Start-Process C:\\Users\\Public\\dl%%i.exe; Start-Process msedge.exe https://example.com/%%i"\n ping -n 25 127.0.0.1 >nul\n)\n'
 open(oem + "/install.bat", "w", newline="\r\n").write(bat)
-subprocess.run(["docker", "run", "-d", "--name", "fiberx-vm", "--device=/dev/kvm", "--device=/dev/net/tun", "--cap-add", "NET_ADMIN", "-e", "VERSION=10e", "-e", "RAM_SIZE=4G", "-e", "CPU_CORES=4", "-e", "DISK_SIZE=40G",
-    "-e", "MONITOR=unix:/storage/fiberx.sock,server=on,wait=off", "-v", oem + ":/oem", "-v", shared + ":/shared", "-v", storage + ":/storage", "dockurr/windows"], check=True, capture_output=True)
-s.wait_for(shared + "/ready.txt", 75, "Windows")
+s.start_windows("10e", "4G", "40G", oem, shared, storage)
 bad = total = 0
 for n in range(12):
     s.monitor(storage + "/fiberx.sock", "stop", "dump-guest-memory /storage/x.elf", "cont")

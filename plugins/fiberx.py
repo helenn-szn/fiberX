@@ -5,7 +5,7 @@ that started normally can switch to a fiber running code that belongs to no file
 Fiber-X reports evidence to investigate. A flagged fiber is not proof of malware.
 
 x64 only. Fiber layout and cookie rule: Black Hat USA 2023 research by J. Jary (Weetabix),
-checked here against Windows Server 2022 and 2025.
+checked here against Windows Server 2016 to 2025.
 """
 import logging
 import struct
@@ -69,6 +69,20 @@ def candidates(buf: bytes, start: int) -> Iterator[Tuple[int, bytes]]:
             pos = buf.find(flags, pos + 1)
 
 
+def current_fiber(flags: Optional[bytes], addr: int, stack_base: int, read) -> Tuple[int, Optional[bytes]]:
+    """(address, contents or None) of the fiber a thread is running, or (0, None) if it is not a fiber.
+    The HasFiberData flag and the pointer are on different pages of the TEB, so in an image of a running
+    computer one can be right and the other junk. An ordinary thread holds 0x1E00 instead of a pointer. Without the flag, the fiber must have the same stack as the thread."""
+    if not 0x10000 <= addr < USER_MAX:
+        return 0, None
+    raw = read(addr, SIZE)
+    if raw and not plausible(raw, active=True):
+        raw = None
+    if flags and struct.unpack("<H", flags)[0] & HAS_FIBER or raw and q(raw, O_BASE) == stack_base:
+        return addr, raw
+    return 0, None
+
+
 def return_slot(code: bytes) -> Optional[int]:
     """Follow a function ending (add rsp / pop / ret) and return how far up the stack the
     return address is. None if the bytes are anything else."""
@@ -90,11 +104,12 @@ def return_slot(code: bytes) -> Optional[int]:
     return None
 
 
-def resume_address(raw: bytes, read) -> Tuple[str, Optional[int], int]:
+def resume_address(raw: bytes, read, no_file=lambda a: False) -> Tuple[str, Optional[int], int]:
     """(state, code address, stack position to continue from) for a fiber that is not running.
-    SwitchToFiber saves RIP as its own ending and leaves RSP pointing at that same address,
-    so the ending really runs from RSP + 8 and returns to the caller. Windows resumes a fiber
-    through that stack slot. If it holds anything else the fiber cannot be resumed there: it was
+    RSP is left pointing at a copy of RIP, and Windows resumes the fiber through that stack slot,
+    so it continues at RIP with the stack at RSP + 8. On newer Windows RIP is the ending of
+    SwitchToFiber, which then returns to the caller. On older Windows (seen on Server 2019) RIP
+    is the caller itself. If the slot holds anything else the fiber cannot be resumed there: it was
     deleted, and its old record is still in RAM while its stack has been used again."""
     rip, rsp = q(raw, O_RIP), q(raw, O_RSP)
     if rip == 0:
@@ -105,7 +120,9 @@ def resume_address(raw: bytes, read) -> Tuple[str, Optional[int], int]:
     if q(top, 0) != rip:
         return STALE, None, 0
     code = read(rip, 32) or read(rip, 8)
-    up = return_slot(code) if code else None
+    up = return_slot(code) if code and not no_file(rip) else None
+    if up is None and (no_file(rip) or code and after_call(rip, read)):
+        return SWITCHED_OUT, rip, rsp + 8
     if up is None:
         return UNKNOWN, None, rsp + 8
     up += 8
@@ -213,6 +230,10 @@ class ProcessMemory:
             shared = self.shared_entry(addr)
             own = entry_executable(shared) if shared is not None else None
         return own
+
+    def no_file(self, addr: int) -> bool:
+        r = self.region(addr)
+        return bool(r and not r.file)
 
     def unbacked_code(self, addr: int) -> bool:
         """Executable right now, and no file behind it."""
@@ -354,7 +375,7 @@ class FiberX(interfaces.plugins.PluginInterface):
     """Recovers Windows fibers and flags those that lead to code with no file behind it."""
 
     _required_framework_version = (2, 4, 0)
-    _version = (1, 2, 0)
+    _version = (1, 3, 1)
 
     @classmethod
     def get_requirements(cls):
@@ -401,19 +422,16 @@ class FiberX(interfaces.plugins.PluginInterface):
             if not teb:
                 continue
             flags, data = memory.read(teb + TEB_SAMEFLAGS, 2), memory.read(teb + TEB_STACK, 0x30)
-            if not flags or not data:
+            if not data:
                 vollog.info(f"TEB of thread {tid} is not in RAM")
                 continue
             if q(data, TEB_SELF - TEB_STACK) != teb:  # a healthy TEB holds its own address
                 vollog.warning(f"TEB {teb:#x} of thread {tid} holds {q(data, TEB_SELF - TEB_STACK):#x} instead of its own address, thread skipped"
                                f" (exit time {t.get_exit_time()}, page entry {page_entry(memory.layer, teb):#x})")
                 continue
-            if not struct.unpack("<H", flags)[0] & HAS_FIBER:
-                continue
-            addr = q(data, TEB_FIBERDATA - TEB_STACK)
+            addr, raw = current_fiber(flags, q(data, TEB_FIBERDATA - TEB_STACK), q(data, 0), memory.read)
             if not addr:
                 continue
-            raw = memory.read(addr, SIZE)
             try:  # live limits come from the TEB; the fiber object's copy is old
                 trap = t.Tcb.TrapFrame.dereference()
                 regs = [None] * 16
@@ -421,7 +439,7 @@ class FiberX(interfaces.plugins.PluginInterface):
                 live = (int(trap.Rip), regs, q(data, 0), q(data, 8))
             except (exceptions.InvalidAddressException, AttributeError):
                 live = (0, [None] * 4 + [0], 0, 0)
-            found[addr] = (tid, raw if raw and plausible(raw, active=True) else None, live)
+            found[addr] = (tid, raw, live)
         return found
 
     @staticmethod
@@ -478,7 +496,7 @@ class FiberX(interfaces.plugins.PluginInterface):
             else:
                 raw = dormant[addr]
                 rsp, base = q(raw, O_RSP), q(raw, O_BASE)
-                state, code, above = resume_address(raw, memory.read)
+                state, code, above = resume_address(raw, memory.read, memory.no_file)
                 if state == UNKNOWN and not above and not memory.region(rsp):
                     state, gone = STALE, "its stack was freed"  # DeleteFiber frees the stack
                 else:

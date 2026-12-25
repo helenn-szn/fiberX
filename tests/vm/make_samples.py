@@ -35,6 +35,24 @@ def wait_for(path, minutes, what):
         time.sleep(10)
     raise RuntimeError(f"gave up waiting for {what} after {minutes} minutes")
 
+def start_windows(version, ram, disk, oem, shared, storage):
+    """Installs a clean Windows and waits until it is ready. An installation sometimes stops or hangs for reasons that
+    have nothing to do with Fiber-X, so it starts again from nothing up to twice. A test that has begun is never repeated."""
+    for attempt in (1, 2, 3):
+        subprocess.run(["docker", "run", "-d", "--name", "fiberx-vm", "--device=/dev/kvm", "--device=/dev/net/tun", "--cap-add", "NET_ADMIN",
+                        "-e", f"VERSION={version}", "-e", f"RAM_SIZE={ram}", "-e", "CPU_CORES=4", "-e", f"DISK_SIZE={disk}",
+                        "-e", "MONITOR=unix:/storage/fiberx.sock,server=on,wait=off", "-v", f"{oem}:/oem", "-v", f"{shared}:/shared",
+                        "-v", f"{storage}:/storage", "dockurr/windows"], check=True, capture_output=True)
+        try: return wait_for(os.path.join(shared, "ready.txt"), 65, f"Windows to install (attempt {attempt})")
+        except RuntimeError as e:
+            if attempt == 3: raise
+            print(f"INSTALL PROBLEM: {e}. Starting again with a new machine", flush=True)
+            subprocess.run(["docker", "rm", "-f", "fiberx-vm"], check=True, capture_output=True)
+            for folder in (shared, storage):
+                for name in os.listdir(folder):
+                    path = os.path.join(folder, name)
+                    shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
+
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -80,7 +98,7 @@ def diagnose(out, flagged):
 
 def main():
     a = argparse.ArgumentParser()
-    a.add_argument("version", help="10e or 11e: Microsoft's evaluation editions"); a.add_argument("work")
+    a.add_argument("version", help="which Windows to install, for example 10e, 11e, 11l or 2022 (see dockur/windows)"); a.add_argument("work")
     args = a.parse_args(); work = os.path.abspath(args.work)
     oem, shared, storage, out = (os.path.join(work, d) for d in ("oem", "shared", "storage", "samples"))
     for d in (shared, storage, out): os.makedirs(d, exist_ok=True)
@@ -88,17 +106,14 @@ def main():
     shutil.copytree(os.path.join(HERE, "oem"), oem, dirs_exist_ok=True)
     subprocess.run(["x86_64-w64-mingw32-gcc", "-O1", "-Wall", "-Wextra", "-Werror", "-o", os.path.join(oem, "fiber_demo.exe"),
                     os.path.join(HERE, "..", "fiber_demo.c")], check=True)
-    subprocess.run(["docker", "run", "-d", "--name", "fiberx-vm", "--device=/dev/kvm", "--device=/dev/net/tun", "--cap-add", "NET_ADMIN",
-                    "-e", f"VERSION={args.version}", "-e", "RAM_SIZE=4G", "-e", "CPU_CORES=4", "-e", "DISK_SIZE=40G",
-                    "-e", "MONITOR=unix:/storage/fiberx.sock,server=on,wait=off", "-v", f"{oem}:/oem", "-v", f"{shared}:/shared",
-                    "-v", f"{storage}:/storage", "dockurr/windows"], check=True)
+    start_windows(args.version, "4G", "40G", oem, shared, storage)
+    time.sleep(120)  # let Windows settle after the first start
     sock = os.path.join(storage, "fiberx.sock")
     def freeze_and_copy(name):
         print(f"freezing the machine and copying its RAM: {name}", flush=True)
         for text in monitor(sock, "stop", f"dump-guest-memory /storage/{name}.elf", "cont"):
             if "rror" in text: raise RuntimeError(text[-500:])
         os.replace(os.path.join(storage, name + ".elf"), os.path.join(out, name + ".elf"))
-    wait_for(os.path.join(shared, "ready.txt"), 75, "Windows to install"); time.sleep(120)
     freeze_and_copy("clean")
     open(os.path.join(shared, "story.txt"), "w").close()
     wait_for(os.path.join(shared, "pasteready.txt"), 15, "the clipboard"); time.sleep(5)
@@ -127,6 +142,7 @@ def main():
     info = {"windows": args.version, "build": build, "kernel": kernel, "sha256": {n: sha256(os.path.join(out, n)) for n in ("clean.elf", "clickfix.elf", "demo.elf")}}
     with open(os.path.join(out, "samples.json"), "w") as f: json.dump(info, f, indent=1)
     print(json.dumps(info), flush=True)
+    with open(os.path.join(shared, "release.txt")) as f: print("RELEASE", f.read().strip(), flush=True)
 
     print("== demo sample", flush=True)
     failed = subprocess.run([sys.executable, os.path.join("tests", "run_experiment.py"), os.path.join(out, "demo.elf"), results, "--build", kernel], cwd=ROOT).returncode

@@ -1,0 +1,26 @@
+A real Windows 11 laptop, 25 December 2026
+Windows 11 Pro, build 26300, 8 GB of RAM. Copied with WinPmem while it was running.
+Open at the time: Chrome, Edge, Word, PyMOL and Discovery Studio.
+The image holds personal data, so it is not published.
+
+SHA-256 of the RAM copy: 7effde71d1678853759b324d851e0c7d609ae806385438e63288b9ae65e79c95
+Programs: 261    Threads: 3476    Volatility 3 2.29.0
+
+Fiber-X 1.3.0, before the fix (--orphans): 9 rows, none flagged
+Process         State   Fiber   Suspicious
+svchost.exe     ACTIVE  0x1e00  False
+svchost.exe     ACTIVE  0x1e00  False
+TextInputHost.  ACTIVE  0x1e00  False
+svchost.exe     ACTIVE  0x1e00  False
+svchost.exe     ACTIVE  0x1e00  False
+msedge.exe      ACTIVE  0x1e00  False
+msedge.exe      ACTIVE  0x1e00  False
+svchost.exe     ACTIVE  0x1e00  False
+wermgr.exe      ACTIVE  0x1e00  False
+0x1e00 is what an ordinary thread holds, so these were not fibers.
+
+Fiber-X 1.3.1, after the fix (--orphans): 0 rows, 49 threads skipped because they changed during the copy
+windows.malware.malfind on the same image: 601 rows, 587 of them in three programs
+
+What this shows: no false alarms on a computer in ordinary use, and a mistake that frozen machines could not show.
+What it does not show: Fiber-X finding hidden code on this laptop. No test program was running on it.

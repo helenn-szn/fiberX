@@ -88,8 +88,8 @@ Windows 11. On Windows 10 the registry record was not in RAM, so the report uses
 Full reports: [Windows 10](windows-10/clickfix_report.txt), [Windows 11](windows-11/clickfix_report.txt).
 
 ## Extra check: busy programs that delete fibers
-SmartScreen and Edge get through a lot of fibers, and they caught us out once. So [this test run](https://github.com/helenn-szn/fiberX/actions/runs/51708115706)
-kept them busy on four Windows 10 machines and took 12 memory snapshots of each: 48 snapshots, 5,038 fiber records,
+SmartScreen and Edge get through a lot of fibers, and they caught us out once. So [this test run](https://github.com/helenn-szn/fiberX/actions/runs/51818659158)
+kept them busy on four Windows 10 machines and took 12 memory snapshots of each: 48 snapshots, 5,370 fiber records,
 **0 flagged**. To repeat it: `python tests/vm/false_alarms.py work`.
 
 ## Appendix: build the samples yourself

@@ -1,0 +1,32 @@
+name: more Windows versions
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  version:
+    strategy:
+      fail-fast: false
+      matrix:
+        windows: [10e, 10l, 11e, 11l, 2016, 2019, 2022, 2025]
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Prepare
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo chmod 666 /dev/kvm
+          sudo apt-get update -q && sudo apt-get install -y -q gcc-mingw-w64-x86-64 zstd
+          pip install capstone unicorn "volatility3 @ git+https://github.com/volatilityfoundation/volatility3@d65e75a24caed84751a27a2e18c6917b2ea7e09d"
+          for t in test_layout.py test_pagetable.py test_checker.py test_case.py test_unwind.py; do python tests/$t; done
+      - name: Build the samples and check Fiber-X on them
+        run: |
+          sudo mkdir -p /mnt/vm && sudo chown "$USER" /mnt/vm
+          sudo -E env "PATH=$PATH" python tests/vm/make_samples.py ${{ matrix.windows }} /mnt/vm
+      - name: Show the machine's own log
+        if: failure()
+        run: docker logs --tail 40 fiberx-vm; ls -la /mnt/vm/* | head -40; df -h /mnt

@@ -1,9 +1,6 @@
 name: frozen virtual machine samples
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['tests/**', 'plugins/**', '*.py', '.github/workflows/vm-samples.yml']
 permissions:
   contents: read
 jobs:
@@ -13,7 +10,7 @@ jobs:
       matrix:
         windows: [10e, 11e]
     runs-on: ubuntu-latest
-    timeout-minutes: 170
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
